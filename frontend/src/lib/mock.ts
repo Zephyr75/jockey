@@ -332,6 +332,8 @@ export function mockChat(stepId: string): ChatItem[] {
     const diff = '@@ -40,6 +40,8 @@\n' + (fx.diff ?? [['+', 'return withRetry(ctx, budget, send)']]).map(([k, l]) => k + l).join('\n') + '\n'
     out.push(it('thinking', { text: 'The retry budget lives in the config; the plan wants it per region, so the call site reads it from there.' }))
     out.push(...tool('Edit', { file_path: files[0], old_string: '…', new_string: '…' }, `The file ${files[0]} has been updated.`, diff))
+    out.push(...tool('Bash', { command: 'npm run dev', description: 'Start the dev server', run_in_background: true }, 'Command running in background with ID: bg1. Output is being written to: /tmp/bg1.output'))
+    out[out.length - 2].at = ago(4)
     if (s.state === 'approval') out.push(...tool('Bash', { command: test, description: 'Run the tests' }))
     else out.push(...tool('Bash', { command: test, description: 'Run the tests' }, 'ok   ./internal/unlock   1.84s\nok   ./internal/config   0.41s'))
   }
@@ -586,7 +588,7 @@ export const api: Api = {
   AddProject: () => Promise.reject('The folder picker needs the desktop app'),
   AddProjectPath: () => Promise.reject('Adding projects needs the desktop app'),
   SetSessionView: (view) => { settings.config.appearance.sessionView = view as any; emit('settings:changed', settings); return ok(undefined) },
-  StepChat: (step) => ok({ items: mockTrusting.has(step) ? [] : mockChat(step), offset: 1, reset: true, title: 'Retry BLE unlock on flaky connections', found: true, live: true, trust: mockTrusting.has(step) ? '/Users/me/pony-core/.worktrees/4356' : '',
+  StepChat: (step) => ok({ items: mockTrusting.has(step) ? [] : mockChat(step), offset: 1, reset: true, title: 'Retry BLE unlock on flaky connections', found: true, live: true, suggestion: 'run the unlock tests again with the retry budget at 5', trust: mockTrusting.has(step) ? '/Users/me/pony-core/.worktrees/4356' : '',
     skills: [{ name: 'jockey:implement', description: 'Jockey Implement agent' }, { name: 'jockey:review', description: 'Jockey Review agent' }, { name: 'archify', description: 'Create validated architecture diagrams as explorable HTML' }, { name: 'humanizer:humanizer', description: 'Rewrite AI-sounding text' }],
     status: { model: 'claude-opus-5-5', modelName: 'Opus 5.5', effort: 'xhigh', contextUsed: 61400, contextSize: 200000, plan: { fiveHour: 23, fiveHourReset: Math.floor(Date.now() / 1000) + 7200, week: 41, weekReset: Math.floor(Date.now() / 1000) + 3 * 86400, at: 1 } } }),
   SetStepModel: () => ok(undefined),

@@ -71,3 +71,22 @@ func TestMatchFiles(t *testing.T) {
 		t.Fatalf("subsequence: %v", got)
 	}
 }
+
+// A task Claude leaves running in the background ends with a notification.
+func TestParseChatBackgroundTask(t *testing.T) {
+	lines := strings.Join([]string{
+		`{"type":"assistant","timestamp":"2026-11-20T10:00:00.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"npm run dev","run_in_background":true}}]}}`,
+		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"Command running in background with ID: bg1. Output is being written to: /tmp/x"}]}}`,
+		`{"type":"user","message":{"role":"user","content":"<task-notification>\n<task-id>bg1</task-id>\n<tool-use-id>t1</tool-use-id>\n<status>completed</status>\n<summary>Background command \"npm run dev\" completed (exit code 0)</summary>\n</task-notification>"}}`,
+	}, "\n") + "\n"
+	items, _, _ := parseChat([]byte(lines))
+	if len(items) != 3 {
+		t.Fatalf("items: %+v", items)
+	}
+	if c := items[0]; c.At != "2026-11-20T10:00:00.000Z" || c.Input["run_in_background"] != true {
+		t.Errorf("call: %+v", c)
+	}
+	if n := items[2]; n.Kind != "task" || n.ID != "bg1" || n.Tool != "completed" || !strings.Contains(n.Text, "npm run dev") {
+		t.Errorf("notification: %+v", n)
+	}
+}

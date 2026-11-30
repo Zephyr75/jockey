@@ -4,7 +4,7 @@ import { computed, type Component } from 'vue'
 import {
   Archive, Check, ChevronDown, ChevronRight, Copy, Diff, ExternalLink, Eye, File, FoldVertical, Folder, FolderOpen, GitBranch, GitMerge, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, GripVertical, ListTodo, Maximize2, Menu, UnfoldVertical,
   PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Play, Plus, RotateCw, Search, Settings, Split, Square, SquareTerminal, TriangleAlert, Undo2, X,
-  ArrowDown, ArrowUp, Bot, Brain, Flag, UsersRound, ChevronUp, Lightbulb, ListPlus, SendHorizontal, UserRound, CircleX, Globe, LoaderCircle, MessageSquare, ShieldAlert, Wrench,
+  ArrowDown, ArrowUp, Bot, Brain, Flag, UsersRound, ChevronUp, Lightbulb, ListPlus, SendHorizontal, CircleX, Globe, LoaderCircle, MessageSquare, ShieldAlert, Wrench,
   Monitor, Moon, Sun, CircleDot, Code, TextAlignStart, CircleCheck, CircleDashed, CircleMinus, CornerDownRight, MessageCircleMore, Puzzle, Terminal, Workflow,
 } from '@lucide/vue'
 
@@ -19,7 +19,6 @@ const icons: Record<string, Component> = {
   queue: ListPlus,
   think: Lightbulb,
   'chevron-up': ChevronUp,
-  'user-up': UserRound,
   'arrow-up': ArrowUp,
   'arrow-down': ArrowDown,
   agent: Bot,

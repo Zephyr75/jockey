@@ -30,14 +30,14 @@ import (
 
 // ChatItem is one entry of a step's conversation.
 type ChatItem struct {
-	Kind    string         `json:"kind"`         // user | command | bash | bashout | text | thinking | tool | result | note | error
+	Kind    string         `json:"kind"`         // user | command | bash | bashout | text | thinking | tool | result | note | error | task
 	ID      string         `json:"id"`           // the tool call a tool or result item belongs to
 	Text    string         `json:"text"`         // the message; a result's output; a command's arguments
 	Tool    string         `json:"tool"`         // a tool call's tool, a command's name
 	Input   map[string]any `json:"input"`        // a tool call's input (long values cut)
 	Diff    string         `json:"diff"`         // a result's change to a file, as a unified diff
 	IsError bool           `json:"isError"`      // a result that failed
-	At      string         `json:"at,omitempty"` // when the user sent it (user, command and bash items), RFC 3339
+	At      string         `json:"at,omitempty"` // when the user sent it (user, command and bash items) or Claude called the tool, RFC 3339
 }
 
 // Chat is the part of a step's conversation after Offset.
@@ -57,6 +57,8 @@ type Chat struct {
 	// Trust: the folder Claude Code asks to trust before it starts (a new
 	// worktree), while it asks.
 	Trust string `json:"trust"`
+	// Suggestion: what Claude Code suggests typing next, while it waits.
+	Suggestion string `json:"suggestion"`
 }
 
 // Skill is a skill or command the session offers after a "/".
@@ -83,16 +85,17 @@ func (a *App) StepChat(stepID string, offset int64) (Chat, error) {
 	if folder, _, ok := a.stepTrust(stepID); ok {
 		trust = cmp.Or(folder, "this folder")
 	}
+	suggestion := a.stepSuggestion(stepID)
 	path := transcriptPath(s.SessionID)
 	if path == "" {
-		return Chat{Items: []ChatItem{}, Offset: offset, Trust: trust}, nil
+		return Chat{Items: []ChatItem{}, Offset: offset, Trust: trust, Suggestion: suggestion}, nil
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return Chat{Items: []ChatItem{}, Offset: offset, Trust: trust}, nil
+		return Chat{Items: []ChatItem{}, Offset: offset, Trust: trust, Suggestion: suggestion}, nil
 	}
 	defer f.Close()
-	c := Chat{Items: []ChatItem{}, Found: true, Trust: trust}
+	c := Chat{Items: []ChatItem{}, Found: true, Trust: trust, Suggestion: suggestion}
 	if fi, err := f.Stat(); err == nil && fi.Size() < offset {
 		offset, c.Reset = 0, true // rewritten, e.g. after a compaction
 	}
@@ -195,6 +198,7 @@ var (
 	cmdOutTag  = regexp.MustCompile(`(?s)<local-command-std(?:out|err)>(.*?)</local-command-std(?:out|err)>`)
 	bashIn     = regexp.MustCompile(`(?s)^<bash-input>(.*)</bash-input>$`)
 	bashOut    = regexp.MustCompile(`(?s)<bash-std(?:out|err)>(.*?)</bash-std(?:out|err)>`)
+	taskDone   = regexp.MustCompile(`(?s)<task-id>(.*?)</task-id>.*?<status>(.*?)</status>\s*<summary>(.*?)</summary>`)
 )
 
 // parseChat turns transcript lines into chat items, and the conversation's
@@ -244,7 +248,7 @@ func parseChat(b []byte) ([]ChatItem, string, chatMeta) {
 						items = append(items, ChatItem{Kind: "thinking", Text: cut(t, chatTextMax)})
 					}
 				case "tool_use":
-					items = append(items, ChatItem{Kind: "tool", ID: bl.ID, Tool: bl.Name, Input: cutInput(bl.Input)})
+					items = append(items, ChatItem{Kind: "tool", ID: bl.ID, Tool: bl.Name, Input: cutInput(bl.Input), At: l.Timestamp})
 				}
 			}
 		case "system":
@@ -309,6 +313,12 @@ func userText(s string) []ChatItem {
 	s = strings.TrimSpace(s)
 	switch {
 	case s == "", strings.HasPrefix(s, "<local-command-caveat>"), strings.HasPrefix(s, "<system-reminder>"):
+		return nil
+	case strings.HasPrefix(s, "<task-notification>"):
+		// A background task ended: the shell or agent Claude started and left running.
+		if m := taskDone.FindStringSubmatch(s); m != nil {
+			return []ChatItem{{Kind: "task", ID: strings.TrimSpace(m[1]), Tool: strings.TrimSpace(m[2]), Text: cut(strings.TrimSpace(m[3]), chatTextMax)}}
+		}
 		return nil
 	case strings.HasPrefix(s, "[Request interrupted by user"):
 		return []ChatItem{{Kind: "note", Text: "Interrupted"}}

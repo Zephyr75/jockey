@@ -492,6 +492,13 @@ func (s *Session) Output(max int) []byte {
 	return append([]byte(nil), s.scrollback...)
 }
 
+// Tail returns at most the last n bytes of the session's output.
+func (s *Session) Tail(n int) []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]byte(nil), s.scrollback[max(len(s.scrollback)-n, 0):]...)
+}
+
 // Detach unregisters a viewer.
 func (v *Viewer) Detach() {
 	s := v.s

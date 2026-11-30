@@ -156,6 +156,38 @@ export function rawInput(call: ChatItem): string {
   return JSON.stringify(call.input ?? {}, null, 2)
 }
 
+/** A shell or agent Claude started in the background and left running. */
+export interface BgTask {
+  id: string // the tool call that started it
+  kind: 'shell' | 'agent'
+  name: string
+  at: string // when it started, RFC 3339
+}
+
+/** backgroundTasks: the background tasks the conversation started that have not ended (no notification, no TaskStop). */
+export function backgroundTasks(items: ChatItem[]): BgTask[] {
+  const started = new Map<string, BgTask & { done: boolean }>()
+  const named = new Map<string, BgTask & { done: boolean }>()
+  for (const it of items) {
+    if (it.kind === 'tool' && it.input?.run_in_background === true) {
+      const text = String(it.input.description ?? it.input.command ?? it.input.prompt ?? it.tool).split('\n')[0]
+      started.set(it.id, { id: it.id, kind: it.tool === 'Bash' ? 'shell' : 'agent', name: text, at: it.at ?? '', done: false })
+    } else if (it.kind === 'result') {
+      const t = started.get(it.id)
+      const m = /(?:with ID|agentId): (\w+)/.exec(it.text)
+      if (t && m) named.set(m[1], t)
+      else if (t && it.isError) t.done = true
+    } else if (it.kind === 'task') {
+      const t = named.get(it.id)
+      if (t) t.done = true
+    } else if (it.kind === 'tool' && (it.tool === 'TaskStop' || it.tool === 'KillShell')) {
+      const t = named.get(String(it.input?.task_id ?? it.input?.shell_id ?? ''))
+      if (t) t.done = true
+    }
+  }
+  return [...started.values()].filter((t) => !t.done)
+}
+
 /** A "/" suggestion: a built-in command, or one of the session's skills. */
 export interface Command {
   name: string

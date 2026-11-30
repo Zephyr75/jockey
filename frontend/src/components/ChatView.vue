@@ -8,7 +8,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { api, errorText } from '../lib/api'
 import { jockey, resumeCommand } from '../lib/state'
 import { render, renderInline } from '../lib/markdown'
-import { entries, toolView, diffStat, questions, todos, response, rawInput, commands, terminalCommand, commandFailure, commandLabel, type ToolCall } from '../lib/chat'
+import { backgroundTasks, entries, toolView, diffStat, questions, todos, response, rawInput, commands, terminalCommand, commandFailure, commandLabel, type ToolCall } from '../lib/chat'
 import type { ChatItem, SessionStatus, Skill, Step } from '../lib/types'
 import Icon from './ui/Icon.vue'
 import Diff from './Diff.vue'
@@ -26,6 +26,7 @@ const found = ref(true)
 const loaded = ref(false)
 // The folder Claude Code asks to trust, before it starts (its first run in a new worktree).
 const trust = ref('')
+const suggestion = ref('') // what Claude Code suggests typing next
 let offset = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 let seq = 0
@@ -42,6 +43,7 @@ async function load(id: string, mine: number) {
     offset = c.offset
     found.value = c.found
     trust.value = c.trust || ''
+    suggestion.value = c.suggestion || ''
     if (c.title) jockey.chatTitles[id] = c.title
     if (c.skills?.length) skills.value = c.skills
     // The statusline's report wins; from the transcript, keep what was read before.
@@ -62,6 +64,7 @@ function start(id: string) {
   offset = 0
   loaded.value = false
   trust.value = ''
+  suggestion.value = ''
   open.value = {}
   void load(id, seq)
 }
@@ -209,6 +212,13 @@ async function send() {
   if (side) return side[1]?.trim() ? void btw(side[1].trim()) : jockey.toast('Add your question', 'Type it after /btw, e.g. /btw which file holds the retry budget?')
   // Typed into the trust dialog, it would answer it (Enter on "No" exits).
   if (trust.value) return jockey.toast('Trust the folder first', 'Claude Code starts once the folder is trusted; then send your message.')
+  // While Claude works the message waits above the editor, and goes when its turn ends.
+  if (running.value) {
+    jockey.enqueue(props.step.id, text)
+    draft.value = ''
+    pastes.value = {}
+    return
+  }
   sending.value = true
   try {
     if (!(await jockey.restoreFor(props.step))) return
@@ -247,6 +257,11 @@ function key(e: KeyboardEvent) {
       dismissed.value = draft.value.slice(0, caret.value)
       return
     }
+  }
+  if (e.key === 'Tab' && !e.shiftKey && !e.isComposing && suggested.value) {
+    e.preventDefault()
+    useSuggestion()
+    return
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault()
@@ -319,9 +334,40 @@ async function trustFolder() {
   if (await jockey.attempt('Could not trust the folder', () => api.TrustFolder(props.step.id).then(() => true))) trust.value = ''
   trusting.value = false
 }
+// Shells and agents Claude left running in the background, while its session lives.
+const bg = computed(() => (props.step.live ? backgroundTasks(items.value) : []))
+const bgOpen = ref(false)
+const now = ref(Date.now())
+const tick = setInterval(() => bg.value.length && (now.value = Date.now()), 1000)
+onBeforeUnmount(() => clearInterval(tick))
+function elapsed(at: string) {
+  const s = at ? Math.max(0, Math.round((now.value - Date.parse(at)) / 1000)) : 0
+  return s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`
+}
+// Messages waiting for Claude's turn to end: each can be edited or cancelled.
+const queued = computed(() => jockey.queues[props.step.id] ?? [])
+const editing = ref(0)
+const vFocus = { mounted: (el: HTMLElement) => el.focus() }
+const editText = ref('')
+function editQueued(q: { id: number; text: string }) {
+  editing.value = q.id
+  editText.value = q.text
+}
+function saveQueued(q: { id: number; text: string }) {
+  const text = editText.value.trim()
+  if (text) q.text = text
+  else jockey.unqueue(props.step.id, q.id)
+  editing.value = 0
+}
 const placeholder = computed(() =>
   props.step.live ? (running.value ? 'Queue a message for Claude…' : 'Message Claude… / for commands, @ for files, ! for bash (Enter to send, Shift+Enter for a new line)') : task.value?.archived ? 'Send to restore the task and resume this session…' : 'Send a message to resume this session…',
 )
+// Claude Code's suggestion for the next message, while it waits and nothing is typed: Tab or a click puts it in the editor.
+const suggested = computed(() => (draft.value || blocked.value || running.value || approval.value || asking.value ? '' : suggestion.value))
+function useSuggestion() {
+  draft.value = suggested.value
+  box.value?.focus()
+}
 const agentName = computed(() => jockey.settings?.agents.find((a) => a.id === props.step.agent)?.name ?? props.step.agent)
 const model = computed(() => (props.step.model ? props.step.model[0].toUpperCase() + props.step.model.slice(1) : ''))
 // ---- each turn's controls, as Zed's: copy its answer, back to its message, to the top ----
@@ -425,7 +471,7 @@ async function checkAgain() {
 </script>
 
 <template>
-  <div class="chat" :style="{ '--code-blue': jockey.dark ? '#b1b9f9' : '#5769f7', '--bash': jockey.dark ? '#fd5db1' : '#ff0087' }">
+  <div class="chat" :style="{ '--code-blue': jockey.dark ? '#b1b9f9' : '#5769f7' }">
     <div class="pane">
       <div ref="thread" class="thread">
         <div class="inner">
@@ -447,11 +493,11 @@ async function checkAgain() {
                   <button class="copyc" title="Copy Command" aria-label="Copy Command" @click="jockey.copy(String(e.tool.call.input?.command ?? ''), 'the command')"><Icon name="copy" :size="12" /></button>
                 </div>
                 <pre v-if="e.tool.result" class="output">{{ e.tool.result.text || 'No output.' }}</pre>
-              </div>
-              <div v-if="confirming(e.tool)" class="perm">
-                <button class="pb" @click="allow"><Icon name="check" :size="13" class="ok" />Allow</button>
-                <button class="pb" title="Decline (Esc)" @click="interrupt"><Icon name="close" :size="13" class="bad" />Reject</button>
-                <button class="pb" @click="jockey.setSessionView('terminal')"><Icon name="terminal" :size="13" class="ico" />Answer in the terminal</button>
+                <div v-if="confirming(e.tool)" class="perm">
+                  <button class="pb" @click="allow"><Icon name="check" :size="13" class="ok" />Allow</button>
+                  <button class="pb" title="Decline (Esc)" @click="interrupt"><Icon name="close" :size="13" class="bad" />Reject</button>
+                  <button class="pb" @click="jockey.setSessionView('terminal')"><Icon name="terminal" :size="13" class="ico" />Answer in the terminal</button>
+                </div>
               </div>
             </div>
 
@@ -465,7 +511,10 @@ async function checkAgain() {
                 <Icon v-else-if="e.tool.result?.isError" name="close" :size="13" class="bad" />
               </button>
               <template v-if="isOpen(e.id) || confirming(e.tool)">
-                <div v-if="e.tool.result?.diff" class="diffw"><Diff :diff="e.tool.result.diff" :path="String(e.tool.call.input?.file_path ?? '')" /></div>
+                <template v-if="e.tool.result?.diff">
+                  <div class="jhead"><span class="jt">{{ e.tool.call.input?.file_path }}</span><span class="stat"><span class="add">+{{ diffStat(e.tool.result.diff).add }}</span><span class="del">−{{ diffStat(e.tool.result.diff).del }}</span></span></div>
+                  <div class="diffw"><Diff :diff="e.tool.result.diff" :path="String(e.tool.call.input?.file_path ?? '')" /></div>
+                </template>
                 <!-- Claude's question form, answered here: Jockey types the answers into Claude Code's form -->
                 <div v-else-if="view(e.tool).body === 'question' && confirming(e.tool)" class="qs form">
                   <div v-for="(q, i) in questions(e.tool.call)" :key="i" class="qblock">
@@ -506,15 +555,13 @@ async function checkAgain() {
                 <Icon v-if="busy(e.tool)" name="spinner" :size="13" class="spin" />
                 <Icon v-else-if="e.tool.result?.isError" name="close" :size="13" class="bad" />
               </button>
-              <div v-if="isOpen(e.id)" class="rule">
-                <ul v-if="view(e.tool).body === 'todos'" class="todos">
+              <div v-if="isOpen(e.id)" class="jbox">
+                <ul v-if="view(e.tool).body === 'todos'" class="todos jzone solo">
                   <li v-for="(td, i) in todos(e.tool.call)" :key="i" :class="td.status"><span class="box"></span>{{ td.text }}</li>
                 </ul>
                 <template v-else>
-                  <div class="io">Raw Input:</div>
-                  <pre class="raw">{{ rawInput(e.tool.call) }}</pre>
-                  <div class="io">Output:</div>
-                  <pre class="raw">{{ e.tool.result?.text || (busy(e.tool) ? 'Running…' : 'No output.') }}</pre>
+                  <div class="jhead"><pre class="raw">{{ rawInput(e.tool.call) }}</pre></div>
+                  <pre class="jzone raw">{{ e.tool.result?.text || (busy(e.tool) ? 'Running…' : 'No output.') }}</pre>
                 </template>
               </div>
             </div>
@@ -534,15 +581,14 @@ async function checkAgain() {
               <button class="lrow" :aria-expanded="isOpen(e.id)" @click="toggle(e.id)">
                 <Icon name="think" :size="14" class="ico" /><span class="ttl">Thinking</span>
               </button>
-              <div v-if="isOpen(e.id)" class="thought md" v-html="html(e.item.text)"></div>
+              <div v-if="isOpen(e.id)" class="thought jzone solo md" v-html="html(e.item.text)"></div>
             </div>
             <div v-else-if="e.kind === 'item' && e.item.kind === 'error'" class="callout"><Icon name="error" :size="14" />{{ e.item.text }}</div>
             <div v-else-if="e.kind === 'item'" class="note">{{ e.item.text }}</div>
 
-            <!-- a turn's end: copy its answer, back to its message; at the bottom, to the top -->
+            <!-- a turn's end: copy its answer; at the bottom, to the top -->
             <div v-else-if="e.kind === 'end' && !(e.bottom && (running || approval))" class="controls">
               <button class="ib" title="Copy response" aria-label="Copy response" @click="copyTurn(e.turn)"><Icon name="copy" :size="14" /></button>
-              <button class="ib" title="Go to your message" aria-label="Go to your message" @click="toUser(e.turn)"><Icon name="user-up" :size="14" /></button>
               <button v-if="e.bottom" class="ib" title="Go to top" aria-label="Go to top" @click="toTop"><Icon name="arrow-up" :size="14" /></button>
             </div>
           </template>
@@ -570,12 +616,12 @@ async function checkAgain() {
           <div v-else-if="approval" class="generating"><span class="sand"></span><span class="lbl">Awaiting Confirmation</span></div>
           <div v-else-if="running" class="generating"><Working /></div>
           <!-- /btw: a side question and its answer, not part of the session -->
-          <div v-for="b in btws" :key="b.id" class="card btw">
-            <div class="chead static">
-              <Icon name="chat" :size="14" class="ico" /><span class="ttl">/btw {{ b.q }}</span>
+          <div v-for="b in btws" :key="b.id" class="umsg btw">
+            <div class="ubox">
               <button class="ib" title="Dismiss" aria-label="Dismiss" @click="btws = btws.filter((x) => x !== b)"><Icon name="close" :size="13" /></button>
+              <code class="slash">/btw</code> {{ b.q }}
             </div>
-            <div class="btw-body">
+            <div class="answer">
               <Working v-if="b.loading" />
               <div v-else-if="b.error" class="btw-err">{{ b.a }}</div>
               <div v-else class="amsg md" v-html="html(b.a)"></div>
@@ -584,6 +630,28 @@ async function checkAgain() {
         </div>
       </div>
       <MessagePicker :thread="thread" :marks="marks" @go="toUser" />
+    </div>
+
+    <!-- background tasks still running: plain text, the boxes are for messages -->
+    <div v-if="bg.length" class="bgrow">
+      <button class="bgh" :aria-expanded="bgOpen" @click="bgOpen = !bgOpen"><Icon name="spinner" :size="13" class="spin" />{{ bg.length }} background {{ bg.length === 1 ? 'task' : 'tasks' }} running</button>
+      <div v-if="bgOpen" class="bgl">
+        <div v-for="t in bg" :key="t.id" class="bt"><span class="bk">{{ t.kind }}</span><span class="bn">{{ t.name }}</span><span class="be">{{ elapsed(t.at) }}</span></div>
+      </div>
+    </div>
+
+    <!-- messages waiting for Claude's turn to end -->
+    <div v-for="q in queued" :key="q.id" class="queued">
+      <textarea v-if="editing === q.id" v-model="editText" v-focus class="qedit" rows="2" data-own-escape @keydown.enter.exact.prevent="saveQueued(q)" @keydown.esc.stop.prevent="editing = 0"></textarea>
+      <span v-else class="qtext">{{ q.text }}</span>
+      <template v-if="editing === q.id">
+        <button class="ib" title="Save" aria-label="Save" @click="saveQueued(q)"><Icon name="check" :size="14" /></button>
+        <button class="ib" title="Cancel the edit" aria-label="Cancel the edit" @click="editing = 0"><Icon name="close" :size="14" /></button>
+      </template>
+      <template v-else>
+        <button class="ib" title="Edit" aria-label="Edit" @click="editQueued(q)"><Icon name="pencil" :size="14" /></button>
+        <button class="ib" title="Cancel this message" aria-label="Cancel this message" @click="jockey.unqueue(step.id, q.id)"><Icon name="close" :size="14" /></button>
+      </template>
     </div>
 
     <!-- the message editor: across the bottom, its toolbar under the text -->
@@ -611,6 +679,7 @@ async function checkAgain() {
             <span class="sl">{{ s.label }}</span><span class="sd">{{ s.detail }}</span>
           </button>
         </div>
+        <button v-if="suggested" class="suggestion" title="Use this suggestion" @click="useSuggestion"><kbd>Tab</kbd><span>{{ suggested }}</span></button>
         <textarea ref="box" v-model="draft" rows="4" :class="{ bash }" :placeholder="placeholder" :disabled="blocked" data-own-escape @keydown="key" @paste="paste" @input="sync" @click="sync" @keyup="sync"></textarea>
         <div class="tools">
           <button class="ib" title="Attach files" aria-label="Attach files" :disabled="blocked" @click="attach"><Icon name="plus" :size="14" /></button>
@@ -653,6 +722,7 @@ async function checkAgain() {
   flex-direction: column;
   background: var(--bg);
   --card-border: color-mix(in srgb, var(--border) 80%, transparent);
+  --zone: color-mix(in srgb, var(--surface) 45%, transparent);
   --card-head: var(--surface);
   --tool-size: var(--fs-13);
 }
@@ -714,25 +784,20 @@ async function checkAgain() {
   }
 }
 
-/* user message: pt-2 pb-3 px-2; its box py-3 px-2, rounded, bordered, on the editor background */
+/* user message: the selection colour of the side panels, no border or shadow */
 .umsg {
   padding: 8px 20px 12px; /* as wide as the answers */
 }
-/* the one place Jockey leaves Zed: user messages stand out, tinted with the accent */
 .ubox {
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 11%, var(--elev));
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--sel);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: var(--fs-13);
   line-height: 1.5;
 }
-.ubox:hover {
-  border-color: var(--accent);
-}
+/* a question or command is blue, a ! command red, a /btw green */
 .ubox .more {
   display: flex;
   align-items: center;
@@ -867,22 +932,42 @@ async function checkAgain() {
 .lrow:hover .ttl {
   color: var(--text);
 }
-/* unfolded: ml 0.4rem, px-3.5, a left rule; Raw Input and Output */
-.rule {
-  margin: 6px 0 0 6px;
-  padding: 0 14px 4px;
-  border-left: 1px solid var(--card-border);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+/* unfolded: a grey title bar and a lighter zone joined under it, under the quiet line */
+.jbox,
+.cbox {
+  margin: 6px 0 4px;
 }
-.io {
+.jhead,
+.chold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px 10px 0 0;
+  background: var(--surface);
+  color: var(--text);
   font-family: var(--mono);
-  font-size: var(--fs-11);
-  color: var(--muted);
+  font-size: var(--fs-12-5);
+}
+.jhead .jt {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.jhead:last-child,
+.chold:last-child {
+  border-radius: 10px;
+}
+.jzone {
+  padding: 8px 12px 10px;
+  border-radius: 0 0 10px 10px;
+  background: var(--zone);
+}
+.jzone.solo {
+  border-radius: 10px;
 }
 .raw {
-  margin: 0 0 4px;
+  margin: 0;
   max-height: 240px;
   overflow: auto;
   font-family: var(--mono);
@@ -892,35 +977,29 @@ async function checkAgain() {
   overflow-wrap: anywhere;
 }
 .thought {
-  margin: 4px 0 0 6px;
-  padding-left: 14px;
-  border-left: 1px solid var(--card-border);
   max-height: 256px;
   overflow: auto;
   color: var(--muted);
   font-size: var(--fs-13);
+  font-style: italic;
 }
 
-/* cards: my-1.5 mx-5, rounded, bordered; the header on its own background */
+/* cards: a title bar and a lighter zone joined under it */
 .card {
   margin: 6px 20px;
-  border: 1px solid var(--card-border);
-  border-radius: 6px;
-  background: var(--elev);
-  overflow: hidden;
 }
 .card.failed {
-  border-color: var(--approval-dot);
+  --zone: color-mix(in srgb, var(--approval-bg) 45%, transparent);
 }
 .chead {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
-  height: 26px;
-  padding: 2px 8px 2px 6px;
+  padding: 8px 12px;
   border: 0;
+  border-radius: 10px 10px 0 0;
   background: var(--card-head);
   color: var(--text);
   font-size: var(--tool-size);
@@ -928,6 +1007,9 @@ async function checkAgain() {
 }
 .chead.static {
   cursor: default;
+}
+.chead:last-child {
+  border-radius: 10px;
 }
 .stat {
   flex: none;
@@ -945,15 +1027,16 @@ async function checkAgain() {
 .diffw {
   max-height: 360px;
   overflow: auto;
-  border-top: 1px solid var(--card-border);
-  background: var(--bg);
+  border-radius: 0 0 10px 10px;
+  background: var(--zone);
 }
 .output {
   margin: 0;
   max-height: 288px;
   overflow: auto;
-  padding: 8px 10px;
-  border-top: 1px solid var(--card-border);
+  padding: 8px 12px 10px;
+  border-radius: 0 0 10px 10px;
+  background: var(--zone);
   font-family: var(--mono);
   font-size: var(--fs-12);
   line-height: 1.45;
@@ -974,30 +1057,25 @@ async function checkAgain() {
 .ctag.wait {
   color: var(--waiting);
 }
-.cbox {
-  margin: 6px 0 2px 20px;
-  border: 1px solid var(--card-border);
-  border-radius: 6px;
-  background: var(--elev);
-  overflow: hidden;
-}
 .chold {
   position: relative;
 }
 .command {
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  padding: 6px 30px 6px 10px;
+  padding: 0 30px 0 0;
   font-family: var(--mono);
-  font-size: var(--fs-12);
-  line-height: 17px;
+  font-size: var(--fs-12-5);
+  line-height: 1.5;
   color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .copyc {
   position: absolute;
-  right: 4px;
-  top: 4px;
+  right: 6px;
+  top: 6px;
   width: 22px;
   height: 22px;
   display: flex;
@@ -1032,18 +1110,20 @@ async function checkAgain() {
 .card.quiet .chead:hover .ttl {
   color: var(--text);
 }
-.card.quiet .diffw,
-.card.quiet .output {
-  margin: 6px 0 2px 20px;
-  border: 1px solid var(--card-border);
-  border-radius: 6px;
+.card.quiet .jhead {
+  margin-top: 6px;
+}
+.card.quiet .output:nth-child(2) {
+  margin-top: 6px;
+  border-radius: 10px;
 }
 .qs {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--card-border);
+  padding: 8px 12px 10px;
+  border-radius: 0 0 10px 10px;
+  background: var(--zone);
   font-size: var(--fs-12-5);
 }
 .qq {
@@ -1076,7 +1156,7 @@ async function checkAgain() {
   align-items: flex-start;
   gap: 10px;
   padding: 6px 8px;
-  border: 1px solid var(--card-border);
+  border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: var(--text);
@@ -1131,7 +1211,9 @@ async function checkAgain() {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 8px 10px;
+  padding: 8px 12px 10px;
+  border-radius: 0 0 10px 10px;
+  background: var(--zone);
   font-size: var(--fs-12);
   color: var(--muted);
 }
@@ -1140,25 +1222,50 @@ async function checkAgain() {
   color: var(--text);
   overflow-wrap: anywhere;
 }
-/* permission buttons: p-1 under a rule, small labels with Zed's check and cross */
-.btw-body {
-  padding: 6px 12px 8px;
+/* /btw: the question as a message, its answer in a zone joined under it */
+.btw .ubox {
+  border-radius: 10px 10px 0 0;
+  background: var(--done-bg);
 }
-.btw-body .amsg {
+.btw .slash {
+  color: var(--done);
+}
+.btw .ib {
+  float: right;
+  margin: -4px -8px 0 8px;
+}
+.btw .answer {
+  padding: 6px 14px 8px;
+  border-radius: 0 0 10px 10px;
+  background: color-mix(in srgb, var(--done-bg) 45%, transparent);
+}
+.btw .answer .amsg {
   margin: 0;
+  padding: 4px 0;
 }
 .btw-err {
   color: var(--approval);
   font-size: var(--tool-size);
 }
-.btw .ib {
-  margin-left: auto;
-}
+/* permission buttons: p-1 under a rule, small labels with Zed's check and cross */
 .perm {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-  padding: 4px;
+  padding: 4px 8px 6px;
+  border-radius: 0 0 10px 10px;
+  background: var(--zone);
+}
+.diffw:not(:last-child),
+.output:not(:last-child),
+.qs:not(:last-child),
+.trust:not(:last-child) {
+  border-radius: 0;
+}
+.diffw + .perm,
+.output + .perm,
+.qs + .perm,
+.trust + .perm {
   border-top: 1px solid var(--card-border);
 }
 .pb {
@@ -1220,15 +1327,14 @@ async function checkAgain() {
   align-items: center;
   gap: 8px;
   margin: 6px 20px;
-  padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--del) 40%, var(--border));
-  border-radius: 6px;
-  background: var(--del-bg);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--approval-bg);
   color: var(--text);
   font-size: var(--fs-12-5);
 }
 .callout :deep(svg) {
-  color: var(--del);
+  color: var(--approval);
 }
 
 /* a turn's controls: right-aligned, faint until hovered (py-1.5 px-4, opacity 0.4) */
@@ -1299,6 +1405,84 @@ async function checkAgain() {
 }
 
 /* the message editor: py-2, top border, on the chat's own background; its toolbar under the text */
+/* background tasks: a muted line above the editor, its list unfolds on a left rule */
+.bgrow {
+  flex: none;
+  padding: 4px 20px 6px;
+  background: var(--bg);
+}
+.bgh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--tool-size);
+}
+.bgh:hover {
+  color: var(--text);
+}
+.bgl {
+  margin: 4px 0 0 6px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+}
+.bt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 1px 0;
+  font-size: var(--tool-size);
+  color: var(--muted);
+}
+.bk {
+  width: 42px;
+  font-family: var(--mono);
+  font-size: var(--fs-11);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.bn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.be {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-12);
+}
+.queued {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 8px 8px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.qtext {
+  flex: 1;
+  min-width: 0;
+  max-height: 4.5em;
+  overflow: hidden;
+  padding-top: 3px;
+  font-size: var(--fs-13);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.qedit {
+  flex: 1;
+  min-height: 40px;
+  padding: 3px 0 0;
+}
 .foot {
   flex: none;
   min-height: var(--dock-h); /* its natural height, with 4 lines of text and the toolbar: Next step's box matches it */
@@ -1330,6 +1514,39 @@ async function checkAgain() {
 }
 .banner .grow {
   min-width: 180px;
+}
+/* Claude Code's suggested next message, above the editor */
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin: 2px 0 0;
+  padding: 3px 10px 3px 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-12-5);
+  text-align: left;
+}
+.suggestion:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.suggestion kbd {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: var(--fs-11);
+}
+.suggestion span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 textarea {
   width: 100%;
@@ -1500,29 +1717,34 @@ textarea.bash {
   height: 22px;
   padding: 0 8px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--bash) 16%, transparent);
-  color: var(--bash);
+  background: var(--approval-bg);
+  color: var(--approval);
   font-family: var(--mono);
   font-size: var(--fs-11-5);
 }
 .bashbox {
-  border-color: color-mix(in srgb, var(--bash) 45%, var(--border));
-  background: color-mix(in srgb, var(--bash) 9%, var(--elev));
+  background: var(--approval-bg);
   font-family: var(--mono);
   font-size: var(--fs-12-5);
 }
 .bang {
-  color: var(--bash);
+  color: var(--approval);
   font-weight: 600;
 }
+/* a ! command's output: a zone joined under its box, like a /btw answer */
+.umsg:has(+ .bashout) {
+  padding-bottom: 0;
+}
+.umsg:has(+ .bashout) .ubox {
+  border-radius: 10px 10px 0 0;
+}
 .bashout {
-  margin: 0 20px 6px;
+  margin: 0 20px 12px;
   max-height: 240px;
   overflow: auto;
-  padding: 8px 10px;
-  border: 1px solid var(--card-border);
-  border-radius: 6px;
-  background: var(--elev);
+  padding: 8px 14px 10px;
+  border-radius: 0 0 10px 10px;
+  background: color-mix(in srgb, var(--approval-bg) 45%, transparent);
   font-family: var(--mono);
   font-size: var(--fs-12);
   line-height: 1.45;

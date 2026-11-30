@@ -69,14 +69,14 @@ export interface Appearance {
 
 /** One entry of a step's conversation, read from Claude Code's transcript. */
 export interface ChatItem {
-  kind: 'user' | 'command' | 'bash' | 'bashout' | 'text' | 'thinking' | 'tool' | 'result' | 'note' | 'error'
+  kind: 'user' | 'command' | 'bash' | 'bashout' | 'text' | 'thinking' | 'tool' | 'result' | 'note' | 'error' | 'task'
   id: string // the tool call a tool or result item belongs to
   text: string // the message; a result's output; a command's arguments
   tool: string // a tool call's tool, a command's name
   input: Record<string, unknown> | null // a tool call's input (long values cut)
   diff: string // a result's change to a file, as a unified diff
   isError: boolean
-  at?: string // when the user sent it (user, command and bash items), RFC 3339
+  at?: string // when the user sent it (user, command and bash items) or Claude called the tool, RFC 3339
 }
 
 /** The part of a step's conversation after a byte offset (StepChat). */
@@ -90,6 +90,7 @@ export interface Chat {
   live: boolean
   skills: Skill[] | null // the session's skills and plugin commands, when the transcript read listed them
   trust: string // the folder Claude Code asks to trust before it starts, while it asks
+  suggestion: string // what Claude Code suggests typing next, while it waits
 }
 
 /** A skill or command a session offers after "/". */

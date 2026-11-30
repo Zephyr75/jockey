@@ -93,6 +93,8 @@ class Jockey {
   archiveProject = savedText('jockey.archive.project')
   guidance = ''
   toasts: Toast[] = []
+  /** Messages typed while a step works, by step: sent one per turn, when it goes idle. */
+  queues: Record<string, { id: number; text: string }[]> = {}
   systemLight = false
   artifactRev = 0
   diagramRev = 0
@@ -276,6 +278,7 @@ class Jockey {
     const before = i >= 0 ? this.tasks[i] : null
     if (i >= 0) this.tasks[i] = t
     else this.tasks.push(t)
+    for (const s of t.steps) this.flush(s)
     // The task's tab showed a step that is gone (a Revert removed it): it
     // shows the task's last step, or closes when none is left.
     const ix = this.tabs.findIndex((tb) => tb.task === t.id)
@@ -862,6 +865,28 @@ class Jockey {
     t.archived = false
     this.left = 'tasks'
     return true
+  }
+
+  private queueSeq = 0
+  private sentAt: Record<string, number> = {}
+  /** enqueue holds a message until the step is idle again. */
+  enqueue(stepId: string, text: string) {
+    ;(this.queues[stepId] ??= []).push({ id: ++this.queueSeq, text })
+  }
+  unqueue(stepId: string, id: number) {
+    this.queues[stepId] = (this.queues[stepId] ?? []).filter((q) => q.id !== id)
+  }
+  /** flush sends a step's first queued message once Claude is idle; the next waits for the next turn. */
+  private flush(s: Step) {
+    if (s.state === 'running') delete this.sentAt[s.id]
+    const next = this.queues[s.id]?.[0]
+    if (!next || !s.live || s.state !== 'idle' || Date.now() - (this.sentAt[s.id] ?? 0) < 8000) return
+    this.sentAt[s.id] = Date.now()
+    this.unqueue(s.id, next.id)
+    void api.SendToStep(s.id, next.text).catch((e) => {
+      this.queues[s.id] = [next, ...(this.queues[s.id] ?? [])]
+      this.toast('Could not send the queued message', errorText(e))
+    })
   }
 
   async resumeAnyway(step: Step) {

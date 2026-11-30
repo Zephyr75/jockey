@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -19,7 +20,19 @@ const trustScanMax = 256 << 10 // the dialog comes first: a longer output is pas
 // screenRows replays terminal output on a grid and returns its rows: enough
 // of a terminal (cursor moves, erases) to read what Ink last drew.
 func screenRows(b []byte) []string {
-	grid := map[int]map[int]rune{}
+	rows, _ := screen(b)
+	return rows
+}
+
+// screen is screenRows, with for each row its dimmed text (SGR 2) in place,
+// the rest blank: Claude Code draws what it suggests typing in dim.
+func screen(b []byte) (rows, dimRows []string) {
+	type cell struct {
+		r   rune
+		dim bool
+	}
+	grid := map[int]map[int]cell{}
+	dim := false
 	row, col, savedRow, savedCol, last := 0, 0, 0, 0, 0
 	clamp := func() {
 		row, col = max(row, 0), max(col, 0)
@@ -45,6 +58,17 @@ func screenRows(b []byte) []string {
 					p0 = params[0]
 				}
 				switch cmd {
+				case 'm':
+					for _, p := range params {
+						switch p {
+						case 0:
+							dim = false
+						case 2:
+							dim = true
+						case 22:
+							dim = false
+						}
+					}
 				case 'A':
 					row -= n
 				case 'B', 'e':
@@ -114,9 +138,9 @@ func screenRows(b []byte) []string {
 		default:
 			r, size := utf8.DecodeRune(b[i:])
 			if grid[row] == nil {
-				grid[row] = map[int]rune{}
+				grid[row] = map[int]cell{}
 			}
-			grid[row][col] = r
+			grid[row][col] = cell{r, dim}
 			col++
 			last = max(last, row)
 			i += size
@@ -125,7 +149,7 @@ func screenRows(b []byte) []string {
 		last = max(last, row)
 		i++
 	}
-	rows := make([]string, last+1)
+	rows, dimRows = make([]string, last+1), make([]string, last+1)
 	for r, cells := range grid {
 		if r > last || len(cells) == 0 {
 			continue
@@ -134,16 +158,19 @@ func screenRows(b []byte) []string {
 		for c := range cells {
 			width = max(width, c+1)
 		}
-		line := make([]rune, width)
+		line, dimLine := make([]rune, width), make([]rune, width)
 		for c := range line {
-			line[c] = ' '
+			line[c], dimLine[c] = ' ', ' '
 		}
 		for c, ch := range cells {
-			line[c] = ch
+			line[c] = ch.r
+			if ch.dim {
+				dimLine[c] = ch.r
+			}
 		}
-		rows[r] = strings.TrimRight(string(line), " ")
+		rows[r], dimRows[r] = strings.TrimRight(string(line), " "), strings.TrimRight(string(dimLine), " ")
 	}
-	return rows
+	return rows, dimRows
 }
 
 // screenEscape reads the escape sequence at b[i] (an ESC), calls do for the
@@ -289,4 +316,31 @@ func (a *App) TrustFolder(stepID string) error {
 	}
 	_, err := sess.Write([]byte("\r"))
 	return err
+}
+
+const suggestionScan = 64 << 10 // the last frames: Ink redraws only what changed
+
+// readSuggestion is the text Claude Code suggests typing next, shown dimmed
+// after the prompt's "❯" once it has answered; "" when there is none.
+func readSuggestion(out []byte) string {
+	if i := bytes.Index(out, []byte("\x1b[?2026h")); i >= 0 { // start at a frame, not inside an escape
+		out = out[i:]
+	}
+	// Moves up past the start of the cut are not clamped to its first row.
+	rows, dim := screen(append([]byte("\x1b[200B"), out...))
+	for i := len(rows) - 1; i >= 0; i-- {
+		if t := strings.TrimSpace(rows[i]); strings.HasPrefix(t, "❯") {
+			return strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(dim[i]), "❯")), " ")
+		}
+	}
+	return ""
+}
+
+// stepSuggestion is what a live step's Claude Code suggests typing next.
+func (a *App) stepSuggestion(stepID string) string {
+	sess, ok := a.run.Get(stepID)
+	if !ok || sess.Exited() {
+		return ""
+	}
+	return readSuggestion(sess.Tail(suggestionScan))
 }

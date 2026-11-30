@@ -1,7 +1,8 @@
 // Run with `npm test` (Node's own test runner: no extra dependency).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { commandFailure, commandLabel } from './chat.ts'
+import { backgroundTasks, commandFailure, commandLabel } from './chat.ts'
+import type { ChatItem } from './types.ts'
 
 test('a command is labelled by its description, else by a sentence made from it', () => {
   assert.equal(commandLabel({ description: 'Run the tests', command: 'go test ./...' }), 'Run the tests')
@@ -20,4 +21,18 @@ test('a failed command is tagged with how many things failed', () => {
   assert.equal(commandFailure('--- FAIL: TestA (0.00s)\n--- FAIL: TestB (0.00s)\nFAIL'), '2 failed')
   assert.equal(commandFailure('npm ERR! missing script'), 'failed')
   assert.equal(commandFailure(''), 'failed')
+})
+
+test('a background task is running until its notification or a stop', () => {
+  const it = (o: Partial<ChatItem>): ChatItem => ({ kind: 'text', id: '', text: '', tool: '', input: null, diff: '', isError: false, ...o })
+  const items = [
+    it({ kind: 'tool', id: 't1', tool: 'Bash', input: { command: 'npm run dev', run_in_background: true }, at: '2026-11-20T10:00:00Z' }),
+    it({ kind: 'result', id: 't1', text: 'Command running in background with ID: bg1. Output is being written to: /tmp/x' }),
+    it({ kind: 'tool', id: 't2', tool: 'Agent', input: { description: 'Explore the BLE layer', run_in_background: true } }),
+    it({ kind: 'result', id: 't2', text: 'Async agent launched successfully.\nagentId: ag1 (internal ID)' }),
+    it({ kind: 'tool', id: 't3', tool: 'Bash', input: { command: 'sleep 1' } }),
+  ]
+  assert.deepEqual(backgroundTasks(items).map((t) => [t.kind, t.name]), [['shell', 'npm run dev'], ['agent', 'Explore the BLE layer']])
+  assert.deepEqual(backgroundTasks([...items, it({ kind: 'task', id: 'bg1', tool: 'completed' })]).map((t) => t.name), ['Explore the BLE layer'])
+  assert.deepEqual(backgroundTasks([...items, it({ kind: 'tool', tool: 'TaskStop', input: { task_id: 'ag1' } })]).map((t) => t.name), ['npm run dev'])
 })
