@@ -36,14 +36,14 @@ const task = computed(() => jockey.tasks.find((t) => t.steps.some((s) => s.id ==
 const step = computed(() => task.value?.steps.find((s) => s.id === stepId.value))
 const pickStep = (id: string) => jockey.diffOf && (jockey.diffOf = { step: id, path: '' })
 // Only steps of agents set to "Makes changes" (Implement and Discuss by
-// default) make changes. Full, last, is the whole branch: a Copilot step's changes, the
-// same for every one of them.
+// default) make changes. Full, last, is the whole branch: the changes of a Copilot
+// or Explain step, the same for every one of them.
 const changers = computed(() => {
   const steps = task.value?.steps ?? []
-  const full = step.value?.external ? step.value : steps.filter((s) => s.external).pop()
-  return [...steps.filter((s) => !s.external && jockey.settings?.agents.find((a) => a.id === s.agent)?.showDiff), ...(full ? [full] : [])]
+  const full = step.value?.full ? step.value : steps.filter((s) => s.full).pop()
+  return [...steps.filter((s) => !s.full && jockey.settings?.agents.find((a) => a.id === s.agent)?.showDiff), ...(full ? [full] : [])]
 })
-const label = (s: Step) => (s.external ? 'Full' : s.name)
+const label = (s: Step) => (s.full ? 'Full' : s.name)
 const stepItems = computed(() => changers.value.map((s) => ({ value: s.id, label: label(s) })))
 const chooseStep = (id: string) => id !== stepId.value && pickStep(id)
 const changes = ref<Changes | null>(null)

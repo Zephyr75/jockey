@@ -11,7 +11,6 @@ import Icon from './ui/Icon.vue'
 const t = computed(() => jockey.selTask)
 const scopeOpen = (m: string) => jockey.overlay === 'scope' && jockey.scope === m
 const controls = computed(() => jockey.os !== 'darwin')
-const openTodos = computed(() => jockey.todos.filter((x) => !x.done).length + jockey.tasks.reduce((n, x) => n + x.todos.filter((y) => !y.done).length, 0))
 const todosKey = computed(() => label(jockey.settings?.keymap.todos?.[0]))
 
 const maximised = ref(false)
@@ -54,14 +53,14 @@ function dblclick(e: MouseEvent) {
     </template>
     <span v-else-if="jockey.view === 'settings'" class="muted label">Settings</span>
     <span class="grow"></span>
-    <button class="todos" :class="{ on: jockey.overlay === 'todos' }" :title="`Todos${todosKey ? ' (' + todosKey + ')' : ''}`" @click="jockey.command('todos')">
-      <Icon name="todo" :size="15" /><span v-if="openTodos" class="tcount">{{ openTodos }}</span>
+    <button class="act" :class="{ on: jockey.overlay === 'todos' }" :title="`Todos${todosKey ? ' (' + todosKey + ')' : ''}`" @click="jockey.command('todos')">
+      <Icon name="todo" :size="14" />Todos
     </button>
-    <button class="search" @click="jockey.openOverlay('palette')">
-      <Icon name="search" /><span class="grow stext">Search tasks</span>
+    <button class="act" title="Search tasks" @click="jockey.openOverlay('palette')">
+      <Icon name="search" :size="14" />Search
     </button>
-    <button class="new" @click="jockey.openOverlay('new')">
-      <Icon name="plus" :size="14" />New task
+    <button class="act" title="New task" @click="jockey.openOverlay('new')">
+      <Icon name="plus" :size="14" />New
     </button>
     <div v-if="controls" class="win" aria-label="Window">
       <!-- Zed's Linux window controls (an 8px glyph in a 16px icon, in a 20px round button),
@@ -142,72 +141,28 @@ button {
   opacity: 0.25;
   font-size: var(--fs-12);
 }
-.stext {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.search > :deep(svg) {
-  flex: none;
-}
 .label {
   padding: 0 6px;
 }
 .grow {
   flex: 1;
 }
-.todos {
+/* Todos, Search and New: the same ghost button, an icon and its word */
+.act {
   flex: none;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 8px;
-  margin-right: 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-}
-.todos:hover,
-.todos.on {
-  background: var(--hover);
-  color: var(--text);
-}
-.tcount {
-  font-family: var(--mono);
-  font-size: var(--fs-11);
-}
-.search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 24px;
-  flex: 0 1 130px;
-  min-width: 34px; /* the icon alone when space is short */
-  overflow: hidden;
-  white-space: nowrap;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
-  text-align: left;
-}
-.new {
-  flex: none;
-  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 6px;
   height: 24px;
-  padding: 0 13px 0 10px; /* text ends flush, so the right side needs more to look even */
-  margin-left: 6px;
+  padding: 0 10px;
+  border: 0;
   border-radius: 6px;
-  border: 1px solid transparent; /* Zed: ghost buttons, a fill on hover */
   background: transparent;
   color: var(--text);
+  white-space: nowrap;
 }
-.new:hover {
+.act:hover,
+.act.on {
   background: var(--hover);
 }
 .menu {

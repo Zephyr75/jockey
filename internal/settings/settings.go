@@ -95,6 +95,7 @@ type Agent struct {
 	Builtin      bool     `toml:"builtin,omitempty" json:"builtin"`          // run by jockey itself, not Claude: Copilot
 	IgnoreRules  bool     `toml:"ignore_rules,omitempty" json:"ignoreRules"` // the common rules (Settings > Context) are not given to it
 	ShowDiff     bool     `toml:"show_diff,omitempty" json:"showDiff"`       // makes changes: its steps are listed in the diff pop-up
+	FullDiff     bool     `toml:"full_diff,omitempty" json:"fullDiff"`       // its steps' changes are the whole work: the task's branch and its sisters', not one commit
 	Sisters      bool     `toml:"sisters,omitempty" json:"sisters"`          // its artifact can ask for sister tasks in other repositories
 	Allow        []string `toml:"allow,omitempty" json:"allow"`              // tool rules it runs without asking, e.g. Bash(make test-path:*)
 	Next         []string `toml:"next,omitempty" json:"next"`                // agents Next step offers after it succeeds, first one highlighted (default: the next manual agent)
@@ -550,7 +551,7 @@ const CopilotID = "copilot"
 // Copilot is the built-in agent with its fixed parts; the user sets its
 // trigger and its next steps.
 func Copilot() Agent {
-	return Agent{ID: CopilotID, Name: "Copilot", Trigger: "manual", Writes: "FEEDBACK-{n}.md", Builtin: true}
+	return Agent{ID: CopilotID, Name: "Copilot", Trigger: "manual", Writes: "FEEDBACK-{n}.md", Builtin: true, FullDiff: true}
 }
 
 // gitSteps is what an agent with the former git boxes told Jockey to do after

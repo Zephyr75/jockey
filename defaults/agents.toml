@@ -154,6 +154,7 @@ model = "opus"
 effort = "high"
 trigger = "manual"
 writes = "EXPLAIN-{n}.md"
+full_diff = true
 next = ["explain", "discuss", "impl"]
 on_fail = ["explain"]
 instructions = '''

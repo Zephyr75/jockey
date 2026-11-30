@@ -32,6 +32,8 @@ type StepView struct {
 	Rerun    bool   `json:"rerun"`    // Rerun applies (see markRerun)
 	Skip     bool   `json:"skip"`     // the check and cross buttons apply: the latest step, or one not finished
 	External bool   `json:"external"` // run by jockey, not Claude: the Copilot review step
+	Full     bool   `json:"full"`     // its changes are the whole work (the branch, sisters included), not one commit
+	Commit   string `json:"commit"`   // the commit holding its changes: the one its segment ends with, shared by the steps before it
 	Busy     bool   `json:"-"`        // jockey is running what follows its success: the automatic next step
 }
 
@@ -169,7 +171,7 @@ func (a *App) viewOf(t store.Task, light bool) (TaskView, error) {
 		v.Steps = append(v.Steps, StepView{
 			Step: s, Name: ag.DisplayName(s.N), Live: live, Auto: ag.AfterAgent() != "",
 			Artifact: ag.ArtifactName(s.N), Paused: a.paused(s.ID),
-			External: s.Agent == copilotAgent,
+			External: s.Agent == copilotAgent, Full: ag.FullDiff,
 		})
 		sv := &v.Steps[len(v.Steps)-1]
 		_, sv.Busy = a.busy.Load(s.ID)
@@ -195,7 +197,9 @@ func (a *App) viewOf(t store.Task, light bool) (TaskView, error) {
 			break
 		}
 		sv := &v.Steps[i]
-		sv.Diff = segmentCommit(commits, steps, i) != nil
+		if c := segmentCommit(commits, steps, i); c != nil {
+			sv.Diff, sv.Commit = true, c.SHA
+		}
 		if !sv.Diff && !t.WorktreeRemoved {
 			if dirty < 0 {
 				// No optional locks: a background status must not hold the index

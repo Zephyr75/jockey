@@ -61,6 +61,26 @@ const dotCls = (s: Step) => (unsuccessful(s) ? 'd-failed' : s.state === 'done' ?
 // What used to sit under the step's name, now on hover.
 const stepInfo = (s: Step) => (s.external ? 'Run by Jockey · PR #' + t.value?.pr : s.sha ? 'Commit ' + s.sha : 'Session ' + s.session.slice(0, 8)) + (s.auto ? ' · auto' : '')
 
+// A label opens each run of steps that share what Changes shows: a commit, the
+// branch's changes against its base (Copilot and Explain), or the uncommitted work.
+const groupOf = (s: Step) => (s.full ? 'branch' : s.commit || (s.diff ? 'uncommitted' : ''))
+// A run's label sits before its first step that makes changes: the steps ahead of it
+// in the run (a Plan) only read, they are not part of what the commit holds.
+const makes = (s: Step) => s.full || !!jockey.settings?.agents.find((a) => a.id === s.agent)?.showDiff
+const labelBefore = (i: number) => {
+  const steps = t.value?.steps ?? []
+  if (i >= steps.length) return ''
+  const g = groupOf(steps[i])
+  if (!g) return ''
+  let start = i
+  while (start > 0 && groupOf(steps[start - 1]) === g) start--
+  let at = start
+  while (at < steps.length && groupOf(steps[at]) === g && !makes(steps[at])) at++
+  if (at >= steps.length || groupOf(steps[at]) !== g) at = start // none of the run makes changes
+  return i === at ? g : ''
+}
+const labelTip = (s: Step) => (s.full ? "These steps' changes are the whole work: the branch, sister tasks included" : s.commit ? `These steps share commit ${s.commit}` : 'These steps share the uncommitted changes in the worktree')
+
 // Rerun (set by jockey): the latest step when it commits, and the cycle's
 // Review once you changed the worktree by hand (Zed opens it).
 
@@ -120,14 +140,16 @@ async function archive() {
       </div>
 
       <div ref="timeline" class="timeline" :class="{ sized: jockey.timelineHeight > 0 }" :style="jockey.timelineHeight > 0 ? { height: jockey.timelineHeight + 'px' } : {}">
-        <div class="row" :class="{ on: jockey.onTaskStep }">
+        <div class="row" :class="{ on: jockey.onTaskStep, pre: !!labelBefore(0) }">
           <span class="rail">
             <span class="sdot d-done"></span>
             <span v-if="t.steps.length || t.next.ghost" class="line"></span>
           </span>
           <button class="step" :title="t.source" @click="jockey.openTask(t.id)"><span class="name-row"><span class="name">Task</span></span></button>
         </div>
-        <div v-for="(s, i) in t.steps" :key="s.id" class="row" :class="{ on: jockey.selStep?.id === s.id }">
+        <template v-for="(s, i) in t.steps" :key="s.id">
+        <div v-if="labelBefore(i)" class="glabel" :class="{ full: s.full }" :title="labelTip(s)"><span class="gnode"></span><span class="gline"></span><span class="gid">{{ labelBefore(i) }}</span></div>
+        <div class="row" :class="{ on: jockey.selStep?.id === s.id, cont: !!labelBefore(i), pre: !!labelBefore(i + 1) }">
           <span class="rail">
             <span :class="['sdot', dotCls(s)]"></span>
             <span v-if="i < t.steps.length - 1 || t.next.ghost" class="line"></span>
@@ -151,6 +173,7 @@ async function archive() {
             <button v-if="s.rerun" class="act icon" :aria-label="`Rerun ${s.name}`" :title="`Rerun ${s.name}`" @click="jockey.rerunStep(s)"><Icon name="rerun" :size="13" /></button>
           </span>
         </div>
+        </template>
         <div v-if="t.next.ghost" class="row ghost" :title="`Starts after ${t.next.ghost.after}`">
           <span class="rail"><span class="sdot pending"></span></span>
           <span class="step static">
@@ -312,6 +335,59 @@ async function archive() {
     width: 1px;
     background: var(--border);
     margin: 4px 0 -11.5px; /* down to 4px above the next step's dot */
+  }
+  /* a run of steps sharing a commit: a node on the steps' line, a line out to the id; the steps' line goes on through it */
+  .glabel {
+    position: relative;
+    flex: none; /* the timeline scrolls: a label must not shrink to its text */
+    display: flex;
+    align-items: center;
+    height: 22px;
+    margin: 0 10px;
+    font-family: var(--mono);
+    font-size: var(--fs-11);
+    color: var(--faint);
+    white-space: nowrap;
+  }
+  /* the steps' line stops 4px short of the node, as it does short of a step's dot, and goes on 4px after it */
+  .row.pre .line {
+    margin-bottom: -4.5px;
+  }
+  .glabel::after {
+    content: '';
+    position: absolute;
+    left: 5.5px;
+    top: 19.5px;
+    bottom: -2px;
+    width: 1px;
+    background: var(--border);
+  }
+  .gnode {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    margin-left: 1.5px;
+    border-radius: 50%;
+    border: 1px solid var(--muted);
+  }
+  .gline {
+    flex: 1;
+    height: 1px;
+    margin-left: 4px;
+    background: var(--border);
+  }
+  .gid {
+    padding-left: 8px;
+  }
+  /* the steps' line reaches the dot of the step after a label */
+  .row.cont .rail::before {
+    content: '';
+    width: 1px;
+    height: 9.5px;
+    background: var(--border);
+  }
+  .row.cont .sdot {
+    margin-top: 4px;
   }
   .step {
     flex: 1;

@@ -124,6 +124,27 @@ func (a *App) StepChat(stepID string, offset int64) (Chat, error) {
 	return c, nil
 }
 
+// StepTitle is Claude Code's title for a step's conversation ("" until it
+// names it), for the step's bar when its chat is not open.
+func (a *App) StepTitle(stepID string) string {
+	s, err := a.db.Step(stepID)
+	if err != nil {
+		return ""
+	}
+	b, err := os.ReadFile(transcriptPath(s.SessionID))
+	if err != nil {
+		return ""
+	}
+	title := ""
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		var l transcriptLine
+		if bytes.Contains(line, []byte(`"ai-title"`)) && json.Unmarshal(line, &l) == nil && l.Type == "ai-title" {
+			title = l.AITitle
+		}
+	}
+	return title
+}
+
 // transcriptPath finds a session's transcript in Claude Code's projects
 // directory (one folder per working directory).
 func transcriptPath(session string) string {

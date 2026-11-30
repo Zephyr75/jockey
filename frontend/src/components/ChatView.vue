@@ -362,7 +362,7 @@ function saveQueued(q: { id: number; text: string }) {
 const placeholder = computed(() =>
   props.step.live ? (running.value ? 'Queue a message for Claude…' : 'Message Claude… / for commands, @ for files, ! for bash (Enter to send, Shift+Enter for a new line)') : task.value?.archived ? 'Send to restore the task and resume this session…' : 'Send a message to resume this session…',
 )
-// Claude Code's suggestion for the next message, while it waits and nothing is typed: Tab or a click puts it in the editor.
+// Claude Code's suggestion for the next message, while it waits and nothing is typed: shown as the editor's ghost text, Tab puts it in.
 const suggested = computed(() => (draft.value || blocked.value || running.value || approval.value || asking.value ? '' : suggestion.value))
 function useSuggestion() {
   draft.value = suggested.value
@@ -679,8 +679,10 @@ async function checkAgain() {
             <span class="sl">{{ s.label }}</span><span class="sd">{{ s.detail }}</span>
           </button>
         </div>
-        <button v-if="suggested" class="suggestion" title="Use this suggestion" @click="useSuggestion"><kbd>Tab</kbd><span>{{ suggested }}</span></button>
-        <textarea ref="box" v-model="draft" rows="4" :class="{ bash }" :placeholder="placeholder" :disabled="blocked" data-own-escape @keydown="key" @paste="paste" @input="sync" @click="sync" @keyup="sync"></textarea>
+        <div class="editor">
+          <textarea ref="box" v-model="draft" rows="4" :class="{ bash }" :placeholder="suggested || placeholder" :disabled="blocked" data-own-escape @keydown="key" @paste="paste" @input="sync" @click="sync" @keyup="sync"></textarea>
+          <kbd v-if="suggested" class="tabkey" title="Press Tab to use the suggestion">Tab</kbd>
+        </div>
         <div class="tools">
           <button class="ib" title="Attach files" aria-label="Attach files" :disabled="blocked" @click="attach"><Icon name="plus" :size="14" /></button>
           <span v-if="bash" class="bashpill" title="Runs in the worktree's shell">! Bash mode</span>
@@ -1515,38 +1517,25 @@ async function checkAgain() {
 .banner .grow {
   min-width: 180px;
 }
-/* Claude Code's suggested next message, above the editor */
-.suggestion {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  margin: 2px 0 0;
-  padding: 3px 10px 3px 4px;
+/* Claude Code's suggested next message: the editor's ghost text, Tab uses it */
+.editor {
+  position: relative;
+}
+.editor textarea {
+  display: block; /* inline, it adds a line's descender under the text and grows the editor */
+}
+.tabkey {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  padding: 0 6px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-12-5);
-  text-align: left;
-}
-.suggestion:hover {
-  color: var(--text);
-  background: var(--hover);
-}
-.suggestion kbd {
-  flex: none;
-  padding: 0 5px;
   border-radius: 4px;
-  background: var(--surface);
   font-family: var(--mono);
   font-size: var(--fs-11);
-}
-.suggestion span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 16px;
+  color: var(--faint);
+  pointer-events: none;
 }
 textarea {
   width: 100%;

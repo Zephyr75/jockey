@@ -84,7 +84,7 @@ const tab = computed(() =>
 const diffTitle = computed(() => {
   if (!step.value) return 'No step open'
   if (changes.value && !changes.value.files.length) return 'No changes'
-  if (step.value.external) return `Branch vs ${task.value?.baseBranch}`
+  if (step.value.full) return `Branch vs ${task.value?.baseBranch}`
   return `${step.value.name}'s changes`
 })
 

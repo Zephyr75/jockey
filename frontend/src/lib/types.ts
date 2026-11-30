@@ -39,6 +39,7 @@ export interface Agent {
   builtin: boolean // run by jockey itself, not Claude: Copilot
   ignoreRules: boolean // the common rules are not given to this agent
   showDiff: boolean // makes changes: its steps are listed in the diff pop-up
+  fullDiff: boolean // its steps' changes are the whole work (the branch and its sisters'), not one commit
   sisters: boolean // its artifact can ask for sister tasks in other repositories
   allow: string[] // tool rules it runs without asking, e.g. Bash(make test-path:*)
   next: string[] // agents Next step offers after it succeeds, first highlighted
@@ -221,6 +222,8 @@ export interface Step {
   rerun: boolean // Rerun applies: the latest step, of an agent that can be rerun
   skip: boolean // the check and cross buttons apply: the latest step, or one not finished
   external: boolean // run by jockey, not Claude: the Copilot review step
+  full: boolean // its changes are the whole work, not one commit
+  commit: string // the commit holding its changes, shared by the steps of its segment
 }
 
 export interface Option {

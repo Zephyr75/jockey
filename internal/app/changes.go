@@ -135,7 +135,7 @@ func (a *App) stepChanges(stepID string) (Changes, error) {
 	}
 	p := a.projectOf(t)
 	out := Changes{Files: []FileChange{}}
-	if s.Agent == copilotAgent {
+	if agentFor(a.settings.Agents(), s.Agent).FullDiff {
 		return a.fullChanges(t)
 	}
 	steps, _ := a.db.Steps(t.ID)
@@ -354,7 +354,7 @@ func (a *App) FileDiff(stepID, rel string) (FileDiff, error) {
 }
 
 // SisterFileDiff is FileDiff for a file of a sister task's branch, listed in
-// a Copilot step's changes (taskID is the FileChange's Task).
+// the whole work's changes (Copilot's and Explain's steps) (taskID is the FileChange's Task).
 func (a *App) SisterFileDiff(stepID, taskID, rel string) (FileDiff, error) {
 	s, err := a.db.Step(stepID)
 	if err != nil {
@@ -367,7 +367,7 @@ func (a *App) SisterFileDiff(stepID, taskID, rel string) (FileDiff, error) {
 	var ch Changes
 	if taskID != "" && taskID != t.ID {
 		i := slices.IndexFunc(a.sisters(t.ID), func(x store.Task) bool { return x.ID == taskID })
-		if s.Agent != copilotAgent || i < 0 {
+		if !agentFor(a.settings.Agents(), s.Agent).FullDiff || i < 0 {
 			return FileDiff{}, fmt.Errorf("%s is not a sister task of %s", taskID, t.ID)
 		}
 		t = a.sisters(t.ID)[i]

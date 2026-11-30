@@ -71,6 +71,7 @@ export interface Api {
   SetTheme(theme: string, mode: string): Promise<void>
   SetSessionView(view: string): Promise<void>
   StepChat(step: string, offset: number): Promise<Chat>
+  StepTitle(step: string): Promise<string>
   SendToStep(step: string, text: string): Promise<void>
   SideQuestion(step: string, question: string): Promise<string>
   InterruptStep(step: string): Promise<void>

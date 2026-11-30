@@ -97,7 +97,7 @@ function addAgent() {
   s.agents.push({
     id, name, command: `/jockey:${id} {task} -- {guidance}`, model: 'sonnet', trigger: 'manual', writes: id.toUpperCase() + '-{n}.md',
     revert: false, rerun: false, choose: false, builtin: false,
-    ignoreRules: false, showDiff: false, sisters: false, allow: [], next: [], onFail: [], effort: 'xhigh',
+    ignoreRules: false, showDiff: false, fullDiff: false, sisters: false, allow: [], next: [], onFail: [], effort: 'xhigh',
     instructions: 'Describe what this agent reads, what it does and what it writes.',
   })
   selId.value = id
@@ -221,6 +221,7 @@ function pick(id: string) {
         <div class="checks">
           <label title="Leaves out the common rules"><input type="checkbox" :checked="A.ignoreRules" @change="set('ignoreRules', checked($event))" /> Ignore the common rules <Edited v-if="def" :on="edited('ignoreRules')" @reset="reset('ignoreRules')" /></label>
           <label title="Listed in the diff pop-up"><input type="checkbox" :checked="A.showDiff" @change="set('showDiff', checked($event))" /> Makes changes <Edited v-if="def" :on="edited('showDiff')" @reset="reset('showDiff')" /></label>
+          <label title="Its Changes are the whole work's, sister tasks included, not one commit's"><input type="checkbox" :checked="A.fullDiff" @change="set('fullDiff', checked($event))" /> Sees all changes <Edited v-if="def" :on="edited('fullDiff')" @reset="reset('fullDiff')" /></label>
           <label title="Offers sister tasks for other repositories"><input type="checkbox" :checked="A.sisters" @change="set('sisters', checked($event))" /> Can create sister tasks <Edited v-if="def" :on="edited('sisters')" @reset="reset('sisters')" /></label>
         </div>
       </template>

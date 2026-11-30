@@ -29,6 +29,16 @@ const reveal = () => bar.value?.querySelector('.tab.on')?.scrollIntoView({ block
 watch(() => [jockey.active, jockey.tabs.length], reveal, { flush: 'post' })
 onMounted(reveal)
 const step = computed(() => jockey.selStep)
+// The bar shows the conversation's title in both views; the chat reads it as it polls, so the terminal asks for it.
+watch(
+  () => [step.value?.id, jockey.sessionView] as const,
+  async ([id, view]) => {
+    if (!id || view !== 'terminal' || jockey.chatTitles[id]) return
+    const title = await api.StepTitle(id).catch(() => '')
+    if (title) jockey.chatTitles[id] = title
+  },
+  { immediate: true },
+)
 const t = computed(() => jockey.selTask)
 const agent = computed(() => (step.value ? jockey.settings?.agents.find((a) => a.id === step.value!.agent) : undefined))
 const model = (m: string) => (m ? m[0].toUpperCase() + m.slice(1) : '')
@@ -97,20 +107,20 @@ const prChip = computed(() => {
     </template>
     <template v-else-if="step && t">
       <div class="toolbar">
-        <span v-if="chip" :class="['chip', 'badge', chip.cls]"><span class="dot"></span>{{ chip.text }}</span>
-        <span v-if="jockey.sessionView === 'chat' && jockey.chatTitles[step.id]" class="small ttl" :title="jockey.chatTitles[step.id]">{{ jockey.chatTitles[step.id] }}</span>
-        <span v-else class="muted small">{{ agent?.name ?? step.agent }} agent · {{ model(step.model) }}</span>
+        <span v-if="chip" :class="['chip', 'badge', 'only', chip.cls]" :title="chip.text" :aria-label="chip.text"><span class="dot"></span></span>
+        <span v-if="jockey.chatTitles[step.id]" class="small ttl" :title="jockey.chatTitles[step.id]">{{ jockey.chatTitles[step.id] }}</span>
+        <span v-else class="muted small ttl">{{ agent?.name ?? step.agent }} agent · {{ model(step.model) }}</span>
         <span class="pill views" role="radiogroup" aria-label="Session view">
-          <button role="radio" :aria-checked="jockey.sessionView === 'terminal'" :class="{ on: jockey.sessionView === 'terminal' }" title="Terminal view" @click="jockey.setSessionView('terminal')"><Icon name="terminal" :size="13" /></button>
-          <button role="radio" :aria-checked="jockey.sessionView === 'chat'" :class="{ on: jockey.sessionView === 'chat' }" title="Chat view" @click="jockey.setSessionView('chat')"><Icon name="chat" :size="13" /></button>
+          <button role="radio" :aria-checked="jockey.sessionView === 'terminal'" :class="{ on: jockey.sessionView === 'terminal' }" title="Terminal view" @click="jockey.setSessionView('terminal')">Terminal</button>
+          <button role="radio" :aria-checked="jockey.sessionView === 'chat'" :class="{ on: jockey.sessionView === 'chat' }" title="Chat view" @click="jockey.setSessionView('chat')">Chat</button>
         </span>
         <span class="tbs">
-          <button v-if="step.live" class="tb" title="Stop and copy the resume command" @click="jockey.stopAndCopy(step)">
-            <Icon name="stop" :size="14" />Stop and copy <span class="mono-s">claude --resume {{ step.session.slice(0, 8) }}</span>
+          <button v-if="step.live" class="tb" :title="'Stop and copy ' + resumeCommand(step)" @click="jockey.stopAndCopy(step)">
+            <Icon name="stop" :size="14" />Stop &amp; copy
           </button>
           <template v-else>
             <button class="tb" :title="'Copy ' + resumeCommand(step)" @click="jockey.copyResume(step)">
-              <Icon name="copy" :size="14" />Copy <span class="mono-s">claude --resume {{ step.session.slice(0, 8) }}</span>
+              <Icon name="copy" :size="14" />Copy &amp; resume
             </button>
             <button v-if="step.paused" class="tb" title="Resume" @click="jockey.resumeStep(step)"><Icon name="play" :size="13" />Resume</button>
           </template>
@@ -252,6 +262,11 @@ section {
 .chip .dot {
   background: var(--dot);
 }
+/* the status is its dot; its words are the tooltip */
+.chip.only .dot {
+  width: 9px;
+  height: 9px;
+}
 .small {
   font-size: var(--fs-12);
   white-space: nowrap;
@@ -280,17 +295,12 @@ section {
   font-size: var(--fs-12);
   white-space: nowrap;
 }
-.mono-s {
-  font-family: var(--mono);
-  font-size: var(--fs-11-5);
-  color: var(--muted);
-}
 .tb:hover {
   background: var(--hover);
   color: var(--text);
 }
 .ttl {
-  flex: 1 1 0; /* shrinks to an ellipsis before the buttons wrap */
+  flex: 0 1 auto; /* shrinks to an ellipsis before the buttons wrap */
   min-width: 80px;
   font-weight: 500;
 }
@@ -299,7 +309,7 @@ section {
   height: 22px;
 }
 .views > button {
-  padding: 0 7px;
+  padding: 0 12px;
 }
 .empty {
   flex: 1;
