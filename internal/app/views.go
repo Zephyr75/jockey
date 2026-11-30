@@ -53,7 +53,6 @@ type Ghost struct {
 type Next struct {
 	Options  []Option `json:"options"`
 	Text     string   `json:"text"`
-	MarkDone string   `json:"markDone"` // step id that can be marked done
 	Warning  string   `json:"warning"`  // e.g. the plan lists options: pick one in the guidance
 	// Elsewhere: the repositories outside the worktree where agents left
 	// uncommitted edits (only the worktree's branch is pushed).
@@ -500,8 +499,7 @@ func nextOf(t store.Task, steps []StepView, agents []settings.Agent) Next {
 	cop := agentFor(agents, copilotAgent)
 	for _, s := range steps {
 		if s.State == store.Running && s.External {
-			nx.Text = fmt.Sprintf("Waiting for Copilot's review and the CI checks of PR #%d (checked every minute). Start a fix any time, or Mark done to stop waiting.", t.PRNumber)
-			nx.MarkDone = s.ID
+			nx.Text = fmt.Sprintf("Waiting for Copilot's review and the CI checks of PR #%d (checked every minute). Start a fix any time, or mark the step done in the step list to stop waiting.", t.PRNumber)
 			nx.Options = append(nx.Options, offer(failureIDs(cop))...)
 			return nx
 		}
@@ -517,13 +515,11 @@ func nextOf(t store.Task, steps []StepView, agents []settings.Agent) Next {
 	}
 	switch last.State {
 	case store.Idle:
-		nx.Text = "Claude is waiting for you in the " + last.Name + " terminal. Mark it done if " + last.Artifact + " is complete."
-		nx.MarkDone = last.ID
+		nx.Text = "Claude is waiting for you in the " + last.Name + " terminal. Mark it done in the step list if " + last.Artifact + " is complete."
 		return nx
 	case store.Failed:
 		nx.Text = last.Name + " ended before " + last.Artifact + " was done. Retry it, or open the step to resume the conversation."
 		nx.Options = append(nx.Options, option(ag, last.N, "Retry "))
-		nx.MarkDone = last.ID
 		return nx
 	}
 	// The last step finished.
@@ -542,9 +538,8 @@ func nextOf(t store.Task, steps []StepView, agents []settings.Agent) Next {
 		return nx
 	}
 	if last.Unsuccessful() {
-		nx.Text = last.Name + " failed: " + last.Artifact + " says why. Mark it done to go on anyway."
+		nx.Text = last.Name + " failed: " + last.Artifact + " says why. Mark it done in the step list to go on anyway."
 		nx.Options = append(nx.Options, offer(failureIDs(ag))...)
-		nx.MarkDone = last.ID
 		return nx
 	}
 	if last.Busy {

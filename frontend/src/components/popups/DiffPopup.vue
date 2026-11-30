@@ -203,10 +203,9 @@ function key(e: KeyboardEvent) {
 <template>
   <div ref="box" class="box popup" role="dialog" aria-label="Changes" tabindex="-1" @keydown="key">
     <div class="head pop-head">
-      <button v-if="!jockey.artifactOf" class="other" title="Show the report, on the left" @click="jockey.showArtifactToo(stepId)"><Icon name="file" :size="13" />Report</button>
       <button class="toggle" :aria-label="sb.hidden.value ? 'Show the side bar' : 'Hide the side bar'" :title="sb.hidden.value ? 'Show sidebar' : 'Hide sidebar'" @click="sb.hidden.value = !sb.hidden.value"><Icon :name="sb.hidden.value ? 'panel-left-off' : 'panel-left'" :size="16" /></button>
       <Dropdown class="picker" :items="stepItems" :value="stepId" :placeholder="step ? label(step) : 'Step'" strong title="Other steps" @pick="chooseStep" />
-      <span class="title">changes</span>
+      <button v-if="!jockey.artifactOf" class="other" title="Show the report, on the left" @click="jockey.showArtifactToo(stepId)"><Icon name="file" :size="13" />Report</button>
       <span class="grow"></span>
       <span class="tools">
         <button v-if="files.length > 1" class="ibtn" :title="allFolded ? 'Unfold all files' : 'Fold all files'" :aria-label="allFolded ? 'Unfold all files' : 'Fold all files'" @click="foldAll"><Icon :name="allFolded ? 'unfold' : 'fold'" :size="15" /></button>
@@ -291,9 +290,6 @@ function key(e: KeyboardEvent) {
   }
   .other:hover {
     background: var(--hover);
-  }
-  .title {
-    font-weight: 600;
   }
   .picker {
     margin-right: 6px;

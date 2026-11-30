@@ -23,10 +23,9 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
   const e = env as RenderEnv
   if (!e?.task || !/^[\w.-]+\.html$/.test(file) || file.startsWith('.')) return defaultImage(tokens, idx, options, env, self)
   const title = md.utils.escapeHtml(tok.content || file)
-  const f = md.utils.escapeHtml(file)
   return (
     `<figure class="diagram-fig"><iframe src="${md.utils.escapeHtml(diagramURL(e.task, file, !!e.dark, true) + '&v=' + (e.rev ?? 0))}" title="${title}" sandbox="allow-scripts" loading="lazy"></iframe>` +
-    `<figcaption><span>${title}</span><button type="button" data-diagram="${f}" title="Open ${f} full size">Open full size</button></figcaption></figure>`
+    `<figcaption><span>${title}</span></figcaption></figure>`
   )
 }
 

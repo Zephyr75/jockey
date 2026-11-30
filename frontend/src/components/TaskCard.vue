@@ -34,10 +34,10 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
       <span class="title">{{ taskName(task) }}</span>
       <span v-if="family || project" class="proj">{{ task.projectName }}</span>
     </span>
-    <span class="row">
+    <span class="row wrap">
       <StatusBadge :kind="task.status.kind" :label="task.status.label" />
       <span v-if="jockey.prBadge(task)" :class="['badge', 'pr', `s-${jockey.prBadge(task)!.kind}`]" :title="prTitle(task)">
-        <Icon :name="prIcon(task)" :size="12" />{{ jockey.prBadge(task)!.label }} · <span :class="{ up: ['Ready', 'In QA', 'In Prod'].includes(jockey.prBadge(task)!.state) }">{{ jockey.prBadge(task)!.state }}</span>
+        <Icon :name="prIcon(task)" :size="12" />#{{ task.pr }} · {{ jockey.prBadge(task)!.label }} · <span :class="{ up: ['Ready', 'In QA', 'In Prod'].includes(jockey.prBadge(task)!.state) }">{{ jockey.prBadge(task)!.state }}</span>
       </span>
     </span>
   </button>
@@ -70,6 +70,10 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
   gap: 7px;
   min-width: 0;
   width: 100%;
+}
+.row.wrap {
+  flex-wrap: wrap; /* the PR badge drops under the status when both do not fit */
+  row-gap: 2px;
 }
 .row > .badge {
   min-width: 0;

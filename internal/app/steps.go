@@ -219,7 +219,6 @@ func (a *App) spec(l launch) runner.Spec {
 	// Every session runs in auto mode; what agents may do is set by the rules.
 	args = append(args, "--permission-mode", "auto")
 	block := a.stepBlock(l, runDir, wt)
-	a.savePrompt(l, runDir, block)
 	args = append(args, "--append-system-prompt", block)
 	switch l.mode {
 	case modeResume:
@@ -239,41 +238,6 @@ func (a *App) spec(l launch) runner.Spec {
 		"JOCKEY_ENDPOINT=" + a.endpointPath(),
 	}
 	return runner.Spec{StepID: l.step.ID, Dir: wt, Env: env, Unset: inheritedSessionVars, Bin: bin[0], Args: args}
-}
-
-// promptPath is where jockey keeps what it sent a step's agent, to show it.
-func promptPath(runDir string, s store.Step) string {
-	return filepath.Join(runDir, ".prompts", s.Key+".md")
-}
-
-// savePrompt keeps the command, the agent's instructions and the system
-// prompt jockey gives a step, as the agent gets them (Prompt in the artifact
-// pop-up). A resumed session gets the newest system prompt, not the command.
-func (a *App) savePrompt(l launch, runDir, block string) {
-	cmd := a.prompt(l)
-	_, text, _ := strings.Cut(a.CommandText(l.agent), "---\n\n") // without its front matter
-	if name := commandName(l.agent.Command); name != "" {
-		text = strings.ReplaceAll(text, "$ARGUMENTS", strings.TrimSpace(strings.TrimPrefix(cmd, "/jockey:"+name)))
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "# Command\n\n`%s`\n\n# Instructions (/jockey:%s)\n\n%s\n# System prompt (added to Claude Code's)\n\n%s", cmd, commandName(l.agent.Command), strings.TrimSpace(text)+"\n", block)
-	path := promptPath(runDir, l.step)
-	if os.MkdirAll(filepath.Dir(path), 0o755) == nil {
-		_ = os.WriteFile(path, []byte(b.String()), 0o644)
-	}
-}
-
-// StepPrompt reads what jockey last sent a step's agent (see savePrompt).
-func (a *App) StepPrompt(stepID string) (artifacts.Artifact, error) {
-	s, err := a.db.Step(stepID)
-	if err != nil {
-		return artifacts.Artifact{}, err
-	}
-	t, err := a.db.Task(s.TaskID)
-	if err != nil {
-		return artifacts.Artifact{}, err
-	}
-	return artifacts.Read(promptPath(a.runDir(a.projectOf(t), t), s))
 }
 
 // inheritedSessionVars are set by Claude Code for processes it spawns. When

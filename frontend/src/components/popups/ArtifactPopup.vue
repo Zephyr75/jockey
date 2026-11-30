@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // The task's artifacts, large: every step's markdown listed on the left, the
-// selected one rendered on the right for easier reading. Prompt shows what
-// jockey sent the step's agent instead: its command, instructions and system prompt.
+// selected one rendered on the right for easier reading.
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../../lib/api'
 import { jockey } from '../../lib/state'
 import type { Artifact } from '../../lib/types'
+import Dropdown from '../ui/Dropdown.vue'
 import Icon from '../ui/Icon.vue'
 import ArtifactView from '../ArtifactView.vue'
 import Splitter from '../ui/Splitter.vue'
@@ -15,16 +15,15 @@ const task = computed(() => jockey.tasks.find((t) => t.steps.some((s) => s.id ==
 const steps = computed(() => task.value?.steps ?? [])
 const step = computed(() => steps.value.find((s) => s.id === jockey.artifactOf))
 const art = ref<Artifact | null>(null)
-const prompt = ref(false)
 
 // Reload as Claude rewrites it.
 let seq = 0
 watch(
-  () => [jockey.artifactOf, step.value?.state, jockey.artifactRev, prompt.value] as const,
-  async ([id, , , p]) => {
+  () => [jockey.artifactOf, step.value?.state, jockey.artifactRev] as const,
+  async ([id]) => {
     const mine = ++seq
     art.value = null
-    const a = await (p ? api.StepPrompt(id) : api.ReadArtifact(id)).catch(() => null)
+    const a = await api.ReadArtifact(id).catch(() => null)
     if (mine === seq) art.value = a
   },
   { immediate: true },
@@ -35,6 +34,7 @@ watch(
 )
 
 const pick = (id: string) => (jockey.artifactOf = id)
+const reportItems = computed(() => steps.value.map((s) => ({ value: s.id, label: s.name, title: s.artifact })))
 const sb = useSidebar('artifact', 220)
 const close = () => jockey.closeArtifactPopup()
 const box = ref<HTMLDivElement>()
@@ -55,13 +55,8 @@ function key(e: KeyboardEvent) {
   <div ref="box" class="box popup" role="dialog" aria-label="Artifacts" tabindex="-1" @keydown="key">
     <div class="head pop-head">
       <button class="toggle" :aria-label="sb.hidden.value ? 'Show the side bar' : 'Hide the side bar'" :title="sb.hidden.value ? 'Show sidebar' : 'Hide sidebar'" @click="sb.hidden.value = !sb.hidden.value"><Icon :name="sb.hidden.value ? 'panel-left-off' : 'panel-left'" :size="16" /></button>
-      <Icon name="file" />
-      <span class="title">{{ prompt ? 'Prompt' : art?.file || step?.artifact || 'Artifact' }}</span>
-      <span class="muted small">{{ step?.name }}</span>
+      <Dropdown class="picker" :items="reportItems" :value="jockey.artifactOf" :placeholder="step?.name ?? 'Report'" strong title="Other reports" @pick="pick" />
       <span class="grow"></span>
-      <button class="other" :title="prompt ? 'Back to the report' : 'Show the prompt'" @click="prompt = !prompt">
-        <Icon :name="prompt ? 'file' : 'terminal'" :size="13" />{{ prompt ? 'Artifact' : 'Prompt' }}
-      </button>
       <button v-if="!jockey.diffOf" class="other" title="Show changes" @click="jockey.showDiffToo(jockey.artifactOf)"><Icon name="diff" :size="13" />Changes</button>
       <button class="pop-x" aria-label="Close" title="Close (Esc)" @click="close"><Icon name="close" :size="14" /></button>
     </div>
@@ -78,7 +73,6 @@ function key(e: KeyboardEvent) {
       <div ref="scroll" class="scroll">
         <div class="page">
           <p v-if="!art" class="empty">Loading…</p>
-          <p v-else-if="!art.exists && prompt" class="empty">Jockey did not keep the prompt of this step: it keeps the ones it sends from now on.</p>
           <p v-else-if="!art.exists" class="empty">{{ art.file || 'The artifact' }} has not been written yet.</p>
           <ArtifactView v-else :art="art" :task="task?.id ?? ''" :zoom="1.6" />
         </div>
@@ -112,11 +106,8 @@ function key(e: KeyboardEvent) {
   .other:hover {
     background: var(--hover);
   }
-  .title {
-    font-weight: 600;
-  }
-  .small {
-    font-size: var(--fs-12);
+  .picker {
+    margin-right: 6px;
   }
   .grow {
     flex: 1;

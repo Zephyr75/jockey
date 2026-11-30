@@ -25,11 +25,6 @@ function fit(e: MessageEvent) {
 window.addEventListener('message', fit)
 onBeforeUnmount(() => window.removeEventListener('message', fit))
 
-// "Open full size" on an embedded diagram page.
-function click(e: MouseEvent) {
-  const file = (e.target as HTMLElement).closest<HTMLElement>('[data-diagram]')?.dataset.diagram
-  if (file) jockey.openDiagram(props.task, file)
-}
 watch(
   () => [html.value, jockey.theme, body.value] as const,
   async () => {
@@ -52,7 +47,7 @@ watch(
 </script>
 
 <template>
-  <div ref="body" class="md" @click="click"></div>
+  <div ref="body" class="md"></div>
 </template>
 
 <style scoped>
@@ -70,6 +65,24 @@ watch(
   }
   .md :deep(h1) {
     font-size: var(--fs-16);
+  }
+  /* a file's entry in an Explain report (### `path`, or #### in older ones): a band, to see where one file ends and the next begins */
+  .md :deep(h3:has(> code:first-child)),
+  .md :deep(h4:has(> code:first-child)) {
+    margin: 30px 0 10px;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    background: var(--surface);
+    font-size: var(--fs-13);
+  }
+  .md :deep(h3:has(> code:first-child) code),
+  .md :deep(h4:has(> code:first-child) code) {
+    padding: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-13);
   }
   .md > :deep(:first-child) {
     margin-top: 0;
@@ -156,19 +169,6 @@ watch(
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .md :deep(.diagram-fig button) {
-    flex: none;
-    height: 22px;
-    padding: 0 8px;
-    border-radius: 4px;
-    border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--text);
-    font-size: var(--fs-12);
-  }
-  .md :deep(.diagram-fig button:hover) {
-    background: var(--hover);
   }
   .md :deep(.mermaid-fig) {
     margin: 0 0 10px;

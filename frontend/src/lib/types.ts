@@ -239,7 +239,6 @@ export interface SisterOffer {
 export interface Next {
   options: Option[]
   text: string
-  markDone: string
   warning: string // e.g. the plan lists options: name one in the guidance
   elsewhere: string[] // repositories outside the worktree with uncommitted agent edits
   sisters: SisterOffer[] // repositories the plan also needs, with no sister task yet
@@ -294,14 +293,6 @@ export interface Task {
 export interface Field {
   k: string
   v: string
-}
-
-/** A diagram page (archify HTML) in a task's run directory. */
-export interface Diagram {
-  file: string
-  title: string
-  step: string // the step whose artifact embeds it, e.g. Implement 2
-  mod: string
 }
 
 export interface Artifact {

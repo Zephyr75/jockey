@@ -271,7 +271,7 @@ func TestExitWithoutArtifactFails(t *testing.T) {
 	sess.Write([]byte("bye\r"))
 	waitFor(t, "failed", func() bool { return stepState(a, id) == store.Failed })
 	v, _ := a.GetTask(tv.ID)
-	if len(v.Next.Options) != 1 || v.Next.Options[0].Label != "Retry Plan 1" || v.Next.MarkDone != id {
+	if len(v.Next.Options) != 1 || v.Next.Options[0].Label != "Retry Plan 1" {
 		t.Fatalf("%+v", v.Next)
 	}
 	// Opening the failed step shows the output of the run that just ended
@@ -1024,7 +1024,7 @@ func TestCopilotStep(t *testing.T) {
 	a.startCopilotStep(tv.ID)
 	id := store.StepID(tv.ID, "copilot-1")
 	v, _ := a.GetTask(tv.ID)
-	if v.Status.Short != "running" || v.Next.MarkDone != id {
+	if v.Status.Short != "running" {
 		t.Fatalf("waiting: %+v %+v", v.Status, v.Next)
 	}
 	task, _ := a.db.Task(tv.ID)
@@ -1721,9 +1721,6 @@ func TestMarkFailedStepDone(t *testing.T) {
 	}
 	id := store.StepID(tv.ID, "plan-1")
 	waitFor(t, "failed verdict", func() bool { s, _ := a.db.Step(id); return s.Unsuccessful() })
-	if v, _ := a.GetTask(tv.ID); v.Next.MarkDone != id {
-		t.Fatalf("Mark done not offered: %+v", v.Next)
-	}
 	if err := a.MarkDone(id); err != nil {
 		t.Fatal(err)
 	}
@@ -1762,9 +1759,6 @@ func TestSkipStep(t *testing.T) {
 	s, _ := a.db.Step(id)
 	if !s.Unsuccessful() {
 		t.Fatalf("skipped as failed: %+v", s)
-	}
-	if v, _ := a.GetTask(tv.ID); v.Steps[len(v.Steps)-1].ID == id && v.Next.MarkDone != id {
-		t.Fatalf("no failure next step: %+v", v.Next)
 	}
 }
 

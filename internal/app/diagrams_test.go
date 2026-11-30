@@ -14,7 +14,8 @@ import (
 	"jockey/internal/store"
 )
 
-func TestDiagrams(t *testing.T) {
+// A task's diagram pages are served sandboxed and in jockey's theme.
+func TestDiagramPages(t *testing.T) {
 	a, _ := newTestApp(t)
 	tv, _ := a.CreateTask("core", "", "draw it", "", false, nil)
 	_ = a.db.SaveStep(store.Step{ID: store.StepID(tv.ID, "impl-2"), TaskID: tv.ID, Key: "impl-2", Agent: "impl", N: 2, Seq: 1, State: store.Done})
@@ -23,14 +24,6 @@ func TestDiagrams(t *testing.T) {
 	write("IMPLEMENT-2-flow.html", "<html><head><title>New lock flow</title></head></html>")
 	write("other.html", "<html></html>")
 	write("PLAN.md", "not a page")
-
-	ds, err := a.Diagrams(tv.ID)
-	if err != nil || len(ds) != 2 {
-		t.Fatalf("diagrams: %+v %v", ds, err)
-	}
-	if ds[0].File != "IMPLEMENT-2-flow.html" || ds[0].Title != "New lock flow" || ds[0].Step != "Implement 2" || ds[1].Step != "" {
-		t.Fatalf("diagrams: %+v", ds)
-	}
 
 	get := func(file string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()

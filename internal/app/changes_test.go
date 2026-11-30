@@ -83,3 +83,32 @@ func TestDraftUntilKnown(t *testing.T) {
 		t.Fatal("a PR the poll found ready is not a draft")
 	}
 }
+
+// The repositories follow the report too: by the list's "# repository" lines,
+// else by the report's headings.
+func TestSortByExplainRepos(t *testing.T) {
+	dir := t.TempDir()
+	files := func() []FileChange {
+		return []FileChange{{Path: "a", Repo: "local_stack"}, {Path: "b", Repo: "local_stack"}, {Path: "a", Repo: "pony-core"}, {Path: "b", Repo: "pony-core"}}
+	}
+	paths := func(fs []FileChange) string {
+		s := ""
+		for _, f := range fs {
+			s += f.Repo + ":" + f.Path + " "
+		}
+		return s
+	}
+	os.WriteFile(filepath.Join(dir, "EXPLAIN-1.files"), []byte("a\nb\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "EXPLAIN-1.md"), []byte("## 4. pony-core\ntext\n### local_stack (sister task)\n"), 0o644)
+	got := files()
+	sortByExplain(got, dir)
+	if paths(got) != "pony-core:a pony-core:b local_stack:a local_stack:b " {
+		t.Fatalf("by the report's headings: %s", paths(got))
+	}
+	os.WriteFile(filepath.Join(dir, "EXPLAIN-1.files"), []byte("# local_stack\nb\na\n# pony-core\na\n"), 0o644)
+	got = files()
+	sortByExplain(got, dir)
+	if paths(got) != "local_stack:b local_stack:a pony-core:a pony-core:b " {
+		t.Fatalf("by the list: %s", paths(got))
+	}
+}

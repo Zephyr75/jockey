@@ -53,9 +53,11 @@ func (a *App) StepChanges(stepID string) (Changes, error) {
 	return out, err
 }
 
-// sortByExplain orders each repository's files as the newest EXPLAIN-n.files
-// in the run dir lists them (one path per line), the unlisted ones after, in
-// their own order. With no such file the order is left as it is.
+// sortByExplain orders the files as the newest EXPLAIN-n.files in the run
+// dir lists them: its "# repository" lines give the repositories' order, the
+// paths under each the files'. The unlisted ones come after, in their own
+// order. A list without repository lines takes the repositories' order from
+// the report's headings. With no list the order is left as it is.
 func sortByExplain(files []FileChange, runDir string) {
 	lists, _ := filepath.Glob(filepath.Join(runDir, "EXPLAIN-*.files"))
 	var newest string
@@ -69,21 +71,51 @@ func sortByExplain(files []FileChange, runDir string) {
 	if newest == "" || err != nil {
 		return
 	}
-	rank := map[string]int{}
+	repos := map[string]int{} // repository name, lower case → its place
+	rank := map[string]int{}  // repository, NUL, path → its place; the repository is empty before any "# repository" line
+	repo := ""
 	for _, line := range strings.Split(string(b), "\n") {
-		if p := strings.TrimSpace(line); p != "" {
-			if _, ok := rank[p]; !ok {
-				rank[p] = len(rank)
+		line = strings.TrimSpace(line)
+		if name, ok := strings.CutPrefix(line, "#"); ok {
+			if repo = strings.ToLower(strings.TrimSpace(name)); repos[repo] == 0 {
+				repos[repo] = len(repos) + 1
+			}
+		} else if key := repo + "\x00" + line; line != "" && rank[key] == 0 {
+			rank[key] = len(rank) + 1
+		}
+	}
+	if len(repos) == 0 {
+		md, _ := os.ReadFile(strings.TrimSuffix(newest, ".files") + ".md")
+		for _, line := range strings.Split(string(md), "\n") {
+			if !strings.HasPrefix(line, "#") {
+				continue
+			}
+			for _, f := range files {
+				if name := strings.ToLower(f.Repo); name != "" && repos[name] == 0 && strings.Contains(strings.ToLower(line), name) {
+					repos[name] = len(repos) + 1
+				}
 			}
 		}
 	}
-	at := func(f FileChange) int {
-		if r, ok := rank[f.Path]; ok {
+	repoAt := func(f FileChange) int {
+		if r := repos[strings.ToLower(f.Repo)]; r > 0 {
 			return r
 		}
-		return len(rank)
+		return len(repos) + 1
+	}
+	at := func(f FileChange) int {
+		if r := rank[strings.ToLower(f.Repo)+"\x00"+f.Path]; r > 0 {
+			return r
+		}
+		if r := rank["\x00"+f.Path]; r > 0 {
+			return r
+		}
+		return len(rank) + 1
 	}
 	slices.SortStableFunc(files, func(x, y FileChange) int {
+		if c := repoAt(x) - repoAt(y); c != 0 {
+			return c
+		}
 		if c := strings.Compare(strings.ToLower(x.Repo), strings.ToLower(y.Repo)); c != 0 {
 			return c
 		}

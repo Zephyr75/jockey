@@ -241,7 +241,7 @@ function derive(t: MockTask): Task {
     else if (last.state === 'failed' || unsuccessful(last)) status = of('failed', 'Failure', last)
     else status = last.external ? of('done', 'Success', last) : of('waiting', 'Waiting for next step', last)
   }
-  const next: Next = { options: [], text: '', markDone: '', warning: '', elsewhere: [], sisters: t.archived ? [] : t.offers ?? [], ghost: null as Next['ghost'] }
+  const next: Next = { options: [], text: '', warning: '', elsewhere: [], sisters: t.archived ? [] : t.offers ?? [], ghost: null as Next['ghost'] }
   const count = (id: string) => Math.max(0, ...steps.filter((s) => s.agent === id).map((s) => s.n))
   const opt = (a: Agent, n: number, prefix = '') => ({ agent: a.id, n, label: prefix + displayName(a, n) })
   if (t.archived) {
@@ -259,14 +259,14 @@ function derive(t: MockTask): Task {
     const pushFixA = [...agents].reverse().find((a) => !afterOf(a.trigger) && a.id !== 'push')
     const pushFix = pushFixA ? opt(pushFixA, count(pushFixA.id) + 1) : undefined
     if (appr) next.text = 'Claude Code wants to run a command. Answer in the terminal.'
-    else if (run?.external) { next.text = `Waiting for Copilot's review and the CI checks of PR #${t.pr} (checked every minute). Start a fix any time, or Mark done to stop waiting.`; next.markDone = run.id; if (pushFix) next.options.push(pushFix) }
+    else if (run?.external) { next.text = `Waiting for Copilot's review and the CI checks of PR #${t.pr} (checked every minute). Start a fix any time, or mark the step done in the step list to stop waiting.`; if (pushFix) next.options.push(pushFix) }
     else if (last.external) {
       next.text = unsuccessful(last) ? `PR #${t.pr} needs fixes: ${last.artifact} lists Copilot's comments and the failing CI checks.` : `Copilot found nothing to fix and CI passed on PR #${t.pr}. The task moves to Archive when the PR is merged or closed.`
       if (pushFix) { next.text += ` Start ${pushFix.label} for fixes (Copilot comments, failing CI), then push again.`; next.options.push(pushFix) }
     }
     else if (run) next.text = `${run.name} is running. ` + (autoNext && run.id === last.id ? `${displayName(autoNext, count(autoNext.id) + 1)} starts automatically if it succeeds.` : 'You will be asked for the next step when it finishes.')
-    else if (last.state === 'idle') { next.text = `Claude is waiting for you in the ${last.name} terminal. Mark it done if ${last.artifact} is complete.`; next.markDone = last.id }
-    else if (last.state === 'failed') { next.text = `${last.name} ended before ${last.artifact} was done.`; next.options.push(opt(la, last.n, 'Retry ')); next.markDone = last.id }
+    else if (last.state === 'idle') { next.text = `Claude is waiting for you in the ${last.name} terminal. Mark it done in the step list if ${last.artifact} is complete.`}
+    else if (last.state === 'failed') { next.text = `${last.name} ended before ${last.artifact} was done.`; next.options.push(opt(la, last.n, 'Retry '))}
     else if (unsuccessful(last)) {
       next.text = `${last.name} failed: ${last.artifact} says why.`
       const again = opt(la, count(la.id) + 1)
@@ -502,7 +502,6 @@ export const api: Api = {
   ResolveThread: () => ok(undefined),
   RequestCopilotReview: () => ok(undefined),
   SetUseDefaults: (on) => { settings.config.useDefaults = on; emit('settings:changed', settings); return ok(undefined) },
-  Diagrams: () => ok([]),
   CreateSister: () => Promise.reject('Sister tasks need the desktop app'),
   OpenURL: () => ok(undefined),
   MarkPRReady: (id) => { const t = find(id); t.draft = false; t.labels = [...(t.labels ?? []), 'ready']; changed(t); return ok(undefined) },
@@ -525,7 +524,6 @@ export const api: Api = {
   OpenWorktreeInZed: () => ok(undefined),
   OpenBranchInZed: () => ok(undefined),
   ReadArtifact: (sid) => ok(mockArtifact(sid)),
-  StepPrompt: (sid) => ok({ path: '', file: sid + '.md', exists: true, front: null, body: '# Command\n\n`/jockey:implement 9970`' }),
   TerminalURL: (sid) => ok('mock:' + sid),
   ResumeStep: (sid) => (new URLSearchParams(location.search).get('elsewhere') ? Promise.reject('Claude Code is still running this session in another process') : ok('mock:' + sid)),
   ResumeStepAnyway: (sid) => ok('mock:' + sid),

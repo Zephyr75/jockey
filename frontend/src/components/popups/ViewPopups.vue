@@ -5,17 +5,12 @@ import { computed } from 'vue'
 import { jockey } from '../../lib/state'
 import ArtifactPopup from './ArtifactPopup.vue'
 import DiffPopup from './DiffPopup.vue'
-import DiagramPopup from './DiagramPopup.vue'
-// A diagram opened full size covers them; closing it goes back to them.
 const size = computed(() => (jockey.artifactOf && jockey.diffOf ? 'pop-half' : 'pop-big'))
 </script>
 
 <template>
   <button class="scrim dim" aria-label="Close" @click="jockey.closeViews()"></button>
-  <div v-if="jockey.diagramOf" class="pair">
-    <DiagramPopup class="pop-big" />
-  </div>
-  <div v-else class="pair">
+  <div class="pair">
     <ArtifactPopup v-if="jockey.artifactOf" :class="size" />
     <DiffPopup v-if="jockey.diffOf" :class="size" />
   </div>

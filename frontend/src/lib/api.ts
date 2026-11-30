@@ -2,7 +2,7 @@
 // at window.runtime. In a plain browser (npm run dev) a mock built from the
 // UI preview's fixtures stands in, so the UI can be worked on without Go.
 
-import type { Diagram, FileDiff, Issue, SystemMemory, Agent, Artifact, Bootstrap, Changes, Chat, Check, Context, Proc, Project, Settings, Step, Task, Appearance, Note, ContextPart, Todo, TaskIssue, Worktree, Branch } from './types'
+import type { FileDiff, Issue, SystemMemory, Agent, Artifact, Bootstrap, Changes, Chat, Check, Context, Proc, Project, Settings, Step, Task, Appearance, Note, ContextPart, Todo, TaskIssue, Worktree, Branch } from './types'
 
 export interface Api {
   Bootstrap(): Promise<Bootstrap>
@@ -36,7 +36,6 @@ export interface Api {
   OpenWorktreeInZed(project: string, path: string): Promise<void>
   OpenBranchInZed(project: string, branch: string): Promise<void>
   ReadArtifact(step: string): Promise<Artifact>
-  StepPrompt(step: string): Promise<Artifact>
   TerminalURL(step: string): Promise<string>
   ResumeStep(step: string): Promise<string>
   ResumeStepAnyway(step: string): Promise<string>
@@ -48,7 +47,6 @@ export interface Api {
   RerunChecks(task: string, link: string): Promise<void>
   ResolveThread(task: string, thread: string): Promise<void>
   RequestCopilotReview(task: string): Promise<void>
-  Diagrams(task: string): Promise<Diagram[]>
   SetFocused(focused: boolean): Promise<void>
   SetNotifications(on: boolean): Promise<void>
   SetUseDefaults(on: boolean): Promise<void>

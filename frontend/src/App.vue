@@ -51,7 +51,7 @@ watchEffect(() => {
     <NewTask v-if="jockey.overlay === 'new'" />
     <Activity v-if="jockey.overlay === 'activity'" />
     <Todos v-if="jockey.overlay === 'todos'" />
-    <ViewPopups v-if="jockey.overlay === 'views' && (jockey.diffOf || jockey.artifactOf || jockey.diagramOf)" />
+    <ViewPopups v-if="jockey.overlay === 'views' && (jockey.diffOf || jockey.artifactOf)" />
   </div>
 </template>
 

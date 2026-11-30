@@ -441,12 +441,14 @@ class Jockey {
     this.showInPanel(t)
     this.confirmDelete = ''
     const ix = this.tabs.findIndex((tb) => tb.task === id)
+    const last = t.steps.length ? t.steps[t.steps.length - 1].id : taskStepId(id) // opening a task shows its last step
     if (ix >= 0) {
+      if (this.sel !== id) this.tabs[ix].step = last
       this.active = ix
       this.tabUsed[id] = Date.now()
       this.sel = id
       this.persistTabs()
-    } else this.openStep(id, t.steps.length ? t.steps[t.steps.length - 1].id : taskStepId(id))
+    } else this.openStep(id, last)
   }
 
   /** openTask shows the task's Task step. */
@@ -651,19 +653,6 @@ class Jockey {
   /** The step and file shown in the changes pop-up; null when closed. */
   diffOf: { step: string; path: string; auto?: boolean } | null = null
 
-  /** The diagram page shown full size; null when closed. */
-  diagramOf: { task: string; file: string } | null = null
-
-  /** Opens a task's diagram page full size, over the other pop-ups. */
-  openDiagram(task: string, file: string) {
-    this.diagramOf = { task, file }
-    this.overlay = 'views'
-  }
-  closeDiagram() {
-    this.diagramOf = null
-    if (!this.artifactOf && !this.diffOf) this.overlay = 'none'
-  }
-
   /** Opens the artifact pop-up alone. */
   openArtifactPopup(step: string) {
     this.artifactOf = step
@@ -697,7 +686,6 @@ class Jockey {
   closeViews() {
     this.artifactOf = ''
     this.diffOf = null
-    this.diagramOf = null
     this.overlay = 'none'
   }
 
@@ -918,8 +906,7 @@ class Jockey {
         this.view = this.view === 'settings' ? 'board' : 'settings'
         return
       case 'close':
-        if (this.diagramOf) this.closeDiagram() // back to the pop-ups under it
-        else if (this.overlay !== 'none') this.overlay = 'none'
+        if (this.overlay !== 'none') this.overlay = 'none'
         else if (this.view === 'settings') this.view = 'board'
         return
     }

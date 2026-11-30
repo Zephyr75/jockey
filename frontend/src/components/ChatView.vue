@@ -441,7 +441,6 @@ async function checkAgain() {
                 <span v-if="confirming(e.tool)" class="ctag wait">waiting</span>
                 <span v-else-if="e.tool.result?.isError" class="ctag bad">{{ commandFailure(e.tool.result.text) }}</span>
                 <Icon v-if="busy(e.tool) && !confirming(e.tool)" name="spinner" :size="13" class="spin" />
-                <Icon :name="isOpen(e.id) ? 'chevron-up' : 'chevron'" :size="12" class="disc" />
               </button>
               <div v-if="isOpen(e.id) || confirming(e.tool)" class="cbox">
                 <div class="chold">
@@ -465,7 +464,6 @@ async function checkAgain() {
                 <span v-if="e.tool.result?.diff" class="stat"><span class="add">+{{ diffStat(e.tool.result.diff).add }}</span><span class="del">−{{ diffStat(e.tool.result.diff).del }}</span></span>
                 <Icon v-if="busy(e.tool) && !confirming(e.tool)" name="spinner" :size="13" class="spin" />
                 <Icon v-else-if="e.tool.result?.isError" name="close" :size="13" class="bad" />
-                <Icon v-if="!confirming(e.tool)" :name="isOpen(e.id) ? 'chevron-up' : 'chevron'" :size="12" class="disc" />
               </button>
               <template v-if="isOpen(e.id) || confirming(e.tool)">
                 <div v-if="e.tool.result?.diff" class="diffw"><Diff :diff="e.tool.result.diff" :path="String(e.tool.call.input?.file_path ?? '')" /></div>
@@ -508,7 +506,6 @@ async function checkAgain() {
                 <span class="ttl" v-html="title(e.tool)"></span>
                 <Icon v-if="busy(e.tool)" name="spinner" :size="13" class="spin" />
                 <Icon v-else-if="e.tool.result?.isError" name="close" :size="13" class="bad" />
-                <Icon :name="isOpen(e.id) ? 'chevron-up' : 'chevron'" :size="12" class="disc" />
               </button>
               <div v-if="isOpen(e.id)" class="rule">
                 <ul v-if="view(e.tool).body === 'todos'" class="todos">
@@ -520,7 +517,6 @@ async function checkAgain() {
                   <div class="io">Output:</div>
                   <pre class="raw">{{ e.tool.result?.text || (busy(e.tool) ? 'Running…' : 'No output.') }}</pre>
                 </template>
-                <button class="fold" aria-label="Collapse" @click="toggle(e.id)"><Icon name="chevron-up" :size="13" /></button>
               </div>
             </div>
 
@@ -538,7 +534,6 @@ async function checkAgain() {
             <div v-else-if="e.kind === 'item' && e.item.kind === 'thinking'" class="amsg">
               <button class="lrow" :aria-expanded="isOpen(e.id)" @click="toggle(e.id)">
                 <Icon name="think" :size="14" class="ico" /><span class="ttl">Thinking</span>
-                <Icon :name="isOpen(e.id) ? 'chevron-up' : 'chevron'" :size="12" class="disc" />
               </button>
               <div v-if="isOpen(e.id)" class="thought md" v-html="html(e.item.text)"></div>
             </div>
@@ -677,7 +672,7 @@ async function checkAgain() {
 }
 .inner,
 .col {
-  max-width: 860px;
+  max-width: 1280px;
   margin: 0 auto;
 }
 .inner {
@@ -708,15 +703,6 @@ async function checkAgain() {
 .ok {
   flex: none;
   color: var(--done);
-}
-.disc {
-  flex: none;
-  color: var(--muted);
-  opacity: 0; /* Zed shows the disclosure on hover */
-}
-button:hover > .disc,
-[aria-expanded='true'] > .disc {
-  opacity: 1;
 }
 .spin {
   flex: none;
@@ -844,7 +830,7 @@ button:hover > .disc,
   color: var(--muted);
 }
 
-/* a tool line (and Thinking's): icon, muted title, disclosure on the right */
+/* a tool line (and Thinking's): icon, muted title */
 .tool {
   margin: 5px 20px;
 }
@@ -882,7 +868,7 @@ button:hover > .disc,
 .lrow:hover .ttl {
   color: var(--text);
 }
-/* unfolded: ml 0.4rem, px-3.5, a left rule; Raw Input and Output, then a collapse button */
+/* unfolded: ml 0.4rem, px-3.5, a left rule; Raw Input and Output */
 .rule {
   margin: 6px 0 0 6px;
   padding: 0 14px 4px;
@@ -905,20 +891,6 @@ button:hover > .disc,
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.fold {
-  height: 22px;
-  margin-top: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted);
-}
-.fold:hover {
-  background: var(--hover);
 }
 .thought {
   margin: 4px 0 0 6px;

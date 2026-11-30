@@ -12,7 +12,7 @@ const show = computed(() => {
   const task = t.value
   const n = nx.value
   if (!task || !n) return false
-  return task.archived || task.projectGone || runnable.value || !!n.sisters.length || !!n.markDone
+  return task.archived || task.projectGone || runnable.value || !!n.sisters.length
 })
 
 async function restore() {
@@ -32,7 +32,6 @@ async function deleteTask() {
   const lines = await jockey.attempt('Could not delete the task', () => api.DeleteTask(task.id))
   if (lines) jockey.toast('Deleted ' + (task.issue ? '#' + task.issue : taskName(task)), lines.join('\n'))
 }
-const markDone = (id: string) => jockey.attempt('Mark done failed', () => api.MarkDone(id))
 // One click per repository the plan also needs: its sister task, or first its project.
 async function createSister(repo: string) {
   const task = t.value
@@ -102,7 +101,6 @@ onUpdated(fit)
       <template v-if="runnable">
         <button v-for="(o, i) in nx.options" :key="o.agent + o.n" class="btn" :class="{ primary: i === 0 }" :title="o.label" @click="jockey.run(o)"><Icon name="play" :size="13" /><span>{{ o.label }}</span></button>
       </template>
-      <button v-if="nx.markDone" class="btn" @click="markDone(nx.markDone)"><span>Mark done</span></button>
       <template v-if="t.archived">
         <button v-if="!t.worktreeRemoved && !t.projectGone" class="btn" @click="restore"><span>Restore to Tasks</span></button>
         <button

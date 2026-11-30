@@ -13,79 +13,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
-	"time"
 
 	"jockey/internal/store"
 )
 
-// Diagram is one HTML page in a task's run directory.
-type Diagram struct {
-	File  string    `json:"file"`
-	Title string    `json:"title"`
-	Step  string    `json:"step"` // the step whose artifact it belongs to, e.g. Implement 2; "" when none
-	Mod   time.Time `json:"mod"`
-}
-
 const diagramPrefix = "/run/"
-
-var htmlTitle = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
-
-// Diagrams lists the HTML pages in the task's run directory, in step order.
-func (a *App) Diagrams(taskID string) ([]Diagram, error) {
-	t, err := a.db.Task(taskID)
-	if err != nil {
-		return nil, err
-	}
-	dir := a.runDir(a.projectOf(t), t)
-	entries, _ := os.ReadDir(dir)
-	steps, _ := a.db.Steps(t.ID)
-	agents := a.settings.Agents()
-	out := []Diagram{}
-	order := map[string]int{}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".html") {
-			continue
-		}
-		d := Diagram{File: e.Name(), Title: strings.TrimSuffix(e.Name(), ".html")}
-		if info, err := e.Info(); err == nil {
-			d.Mod = info.ModTime()
-		}
-		if b := head(filepath.Join(dir, e.Name()), 16<<10); b != nil {
-			if m := htmlTitle.FindSubmatch(b); m != nil && strings.TrimSpace(string(m[1])) != "" {
-				d.Title = strings.TrimSpace(string(m[1]))
-			}
-		}
-		order[d.File] = len(steps)
-		for _, s := range steps {
-			ag := agentFor(agents, s.Agent)
-			stem := strings.TrimSuffix(ag.ArtifactName(s.N), filepath.Ext(ag.ArtifactName(s.N)))
-			if s.Agent != copilotAgent && stem != "" && (strings.HasPrefix(d.File, stem+".") || strings.HasPrefix(d.File, stem+"-")) {
-				d.Step, order[d.File] = ag.DisplayName(s.N), s.Seq
-			}
-		}
-		out = append(out, d)
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if order[out[i].File] != order[out[j].File] {
-			return order[out[i].File] < order[out[j].File]
-		}
-		return out[i].File < out[j].File
-	})
-	return out, nil
-}
-
-func head(path string, n int) []byte {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-	b := make([]byte, n)
-	k, _ := f.Read(b)
-	return b[:k]
-}
 
 // withTheme gives a page jockey's theme: archify's native diagrams read
 // ?theme=, its explainer pages only data-theme on <html>.
