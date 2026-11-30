@@ -35,7 +35,7 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
       <span v-if="family || project" class="proj">{{ task.projectName }}</span>
     </span>
     <span class="row wrap">
-      <StatusBadge :kind="task.status.kind" :label="task.status.label" />
+      <StatusBadge :kind="task.status.kind" :label="`${task.issue ? '#' + task.issue : 'Local'} · ${task.status.label}`" />
       <span v-if="jockey.prBadge(task)" :class="['badge', 'pr', `s-${jockey.prBadge(task)!.kind}`]" :title="prTitle(task)">
         <Icon :name="prIcon(task)" :size="12" />#{{ task.pr }} · {{ jockey.prBadge(task)!.label }} · <span :class="{ up: ['Ready', 'In QA', 'In Prod'].includes(jockey.prBadge(task)!.state) }">{{ jockey.prBadge(task)!.state }}</span>
       </span>

@@ -379,7 +379,7 @@ func (a *App) CreateSister(taskID, repo string) (TaskView, error) {
 	// Linked first, so its Plan already sees the sister.
 	if first, ok := settings.First(a.settings.Agents()); ok {
 		if _, err := a.StartStep(sv.ID, first.ID, "", 0); err != nil {
-			a.toast("Could not start "+first.Name, err.Error(), true)
+			a.toast("Could not start "+first.Name, err.Error())
 		}
 	}
 	a.emitTask(t.ID)

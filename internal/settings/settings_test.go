@@ -178,39 +178,6 @@ func TestCopilotIsBuiltin(t *testing.T) {
 	}
 }
 
-// With use_defaults on, agents and prompts are the repository's, whatever the
-// files say, and they cannot be edited.
-func TestUseDefaults(t *testing.T) {
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "config.toml"), []byte("use_defaults = true\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "agents.toml"), []byte("[[agent]]\nid = \"mine\"\nname = \"Mine\"\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "prompts.toml"), []byte("[[prompt]]\nid = \"todo\"\nname = \"Todo\"\nwhere = \"x\"\ntext = \"mine\"\n"), 0o644)
-	s, err := Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f, _ := First(s.Agents()); f.ID != DefaultAgents()[0].ID {
-		t.Fatalf("first agent %q", f.ID)
-	}
-	if s.Prompt(PromptTodo) == "mine" || s.Prompt(PromptTodo) != defaultPrompt(PromptTodo) {
-		t.Fatalf("todo = %q", s.Prompt(PromptTodo))
-	}
-	if s.SaveAgents(DefaultAgents()) == nil || s.SetPrompt(PromptTodo, "x") == nil {
-		t.Fatal("edited while the defaults are in use")
-	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "prompts.toml")); !strings.Contains(string(b), "mine") {
-		t.Fatal("prompts.toml was rewritten")
-	}
-	// Off again: the files rule.
-	os.WriteFile(filepath.Join(dir, "config.toml"), []byte("use_defaults = false\n"), 0o644)
-	if err := s.Reload(); err != nil {
-		t.Fatal(err)
-	}
-	if s.Prompt(PromptTodo) != "mine" {
-		t.Fatalf("todo = %q", s.Prompt(PromptTodo))
-	}
-}
-
 // Internal skills are prompts with a skill name and a description.
 func TestInternalSkills(t *testing.T) {
 	var found bool

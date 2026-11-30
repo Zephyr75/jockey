@@ -60,7 +60,6 @@ type Config struct {
 	ClaudeCommand   string                 `toml:"claude_command" json:"claudeCommand"`
 	MaxLiveSessions int                    `toml:"max_live_sessions" json:"maxLiveSessions"`
 	Notifications   bool                   `toml:"notifications" json:"notifications"`      // desktop notifications while jockey is in the background
-	UseDefaults     bool                   `toml:"use_defaults" json:"useDefaults"`         // agents, prompts and skills are the repository's defaults/, not ~/.jockey's (to work on jockey itself)
 	MaxTabs         int                    `toml:"max_tabs" json:"maxTabs"`                 // open terminal tabs; the oldest closes first
 	Rules           string                 `toml:"rules" json:"rules"`                      // always followed by every agent
 	BranchPrefix    string                 `toml:"branch_prefix" json:"branchPrefix"`       // every new task's branch starts with it
@@ -126,12 +125,13 @@ type Keymap map[string][]string
 
 // Snapshot is everything the frontend needs from Settings.
 type Snapshot struct {
-	Config  Config             `json:"config"`
-	Agents  []Agent            `json:"agents"`
-	Context map[string]Context `json:"context"`
-	Keymap  Keymap             `json:"keymap"`
-	Prompts []Prompt           `json:"prompts"`
-	Dir     string             `json:"dir"`
+	Config   Config             `json:"config"`
+	Agents   []Agent            `json:"agents"`
+	Defaults []Agent            `json:"defaults"` // the default pipeline, to show which fields of Agents differ
+	Context  map[string]Context `json:"context"`
+	Keymap   Keymap             `json:"keymap"`
+	Prompts  []Prompt           `json:"prompts"`
+	Dir      string             `json:"dir"`
 }
 
 // Store reads and writes the settings files. It is safe for concurrent use.
@@ -184,22 +184,17 @@ func (s *Store) Reload() error {
 	fillConfig(&cfg)
 
 	var af agentsFile
-	switch {
-	case cfg.UseDefaults:
+	if b, err := os.ReadFile(s.path("agents.toml")); err == nil {
+		if _, err := toml.Decode(string(b), &af); err != nil {
+			return fmt.Errorf("agents.toml: %w", err)
+		}
+	} else if errors.Is(err, os.ErrNotExist) {
 		af.Agent = DefaultAgents()
-	default:
-		if b, err := os.ReadFile(s.path("agents.toml")); err == nil {
-			if _, err := toml.Decode(string(b), &af); err != nil {
-				return fmt.Errorf("agents.toml: %w", err)
-			}
-		} else if errors.Is(err, os.ErrNotExist) {
-			af.Agent = DefaultAgents()
-			if err := writeTables(s.path("agents.toml"), af); err != nil {
-				return err
-			}
-		} else {
+		if err := writeTables(s.path("agents.toml"), af); err != nil {
 			return err
 		}
+	} else {
+		return err
 	}
 	if len(af.Agent) == 0 {
 		af.Agent = DefaultAgents()
@@ -361,7 +356,7 @@ func (s *Store) Snapshot() Snapshot {
 	cfg := s.cfg
 	cfg.Projects = append([]Project(nil), s.cfg.Projects...)
 	ps := s.prompts()
-	return Snapshot{Config: cfg, Agents: append([]Agent(nil), s.ags...), Context: ctx, Keymap: km, Prompts: ps, Dir: s.Dir}
+	return Snapshot{Config: cfg, Agents: append([]Agent(nil), s.ags...), Defaults: DefaultAgents(), Context: ctx, Keymap: km, Prompts: ps, Dir: s.Dir}
 }
 
 // Prompt returns the text of a prompt in use (prompts.toml).
@@ -392,12 +387,6 @@ func (s *Store) prompts() []Prompt {
 // defaults since are appended to it, so the file always lists every prompt.
 func (s *Store) loadPrompts(cfg *Config) (map[string]string, error) {
 	pr := map[string]string{}
-	if cfg.UseDefaults {
-		for _, p := range DefaultPrompts() {
-			pr[p.ID] = p.Default
-		}
-		return pr, nil
-	}
 	path := s.path("prompts.toml")
 	b, err := os.ReadFile(path)
 	switch {
@@ -453,9 +442,6 @@ func (s *Store) SetPrompt(id, text string) error {
 	if def == "" {
 		return fmt.Errorf("no prompt %q", id)
 	}
-	if s.usingDefaults() {
-		return errUseDefaults
-	}
 	if strings.TrimSpace(text) == "" {
 		text = def
 	}
@@ -475,14 +461,6 @@ func (s *Store) SetPrompt(id, text string) error {
 	s.pr = pr
 	s.mu.Unlock()
 	return nil
-}
-
-var errUseDefaults = errors.New("Jockey's default agents and prompts are in use (Settings > General): turn that off to edit them")
-
-func (s *Store) usingDefaults() bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.cfg.UseDefaults
 }
 
 // Config returns a copy of config.toml.
@@ -527,9 +505,6 @@ func (s *Store) Context(id string) (Context, bool) {
 
 // SaveAgents replaces agents.toml.
 func (s *Store) SaveAgents(agents []Agent) error {
-	if s.usingDefaults() {
-		return errUseDefaults
-	}
 	s.io.Lock()
 	defer s.io.Unlock()
 	seen := map[string]bool{}

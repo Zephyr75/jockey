@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUpdated, ref, watch } from 'vue'
 import { api } from '../lib/api'
-import { jockey, taskName } from '../lib/state'
+import { jockey } from '../lib/state'
 import Icon from './ui/Icon.vue'
 
 const t = computed(() => jockey.selTask)
@@ -29,15 +29,13 @@ async function deleteTask() {
     return
   }
   jockey.confirmDelete = ''
-  const lines = await jockey.attempt('Could not delete the task', () => api.DeleteTask(task.id))
-  if (lines) jockey.toast('Deleted ' + (task.issue ? '#' + task.issue : taskName(task)), lines.join('\n'))
+  await jockey.attempt('Could not delete the task', () => api.DeleteTask(task.id))
 }
 // One click per repository the plan also needs: its sister task, or first its project.
 async function createSister(repo: string) {
   const task = t.value
   if (!task) return
-  const s = await jockey.attempt('Could not create the sister task', () => api.CreateSister(task.id, repo))
-  if (s) jockey.toast('Sister task created', `${repo}: ${s.title}`)
+  await jockey.attempt('Could not create the sister task', () => api.CreateSister(task.id, repo))
 }
 const addProject = () => jockey.attempt('Could not add the project', () => api.AddProject())
 

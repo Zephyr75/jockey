@@ -55,10 +55,11 @@ let others: Todo[] = [{ id: 'o1', text: 'Update the Slack profile picture', done
 const settings: Settings = {
   config: {
     appearance: { theme: 'fleet', mode: 'dark', uiFont: 'Geist', uiFontSize: 13, termFont: 'Geist Mono', termFontSize: 12.5, sessionView: 'terminal' },
-    zedCommand: 'zed', claudeCommand: 'claude', maxLiveSessions: 6, notifications: true, useDefaults: false, maxTabs: 5, branchPrefix: 'ar-', issuesRepo: '', foldWords: ['package-lock.json', 'go.sum', '.min.', 'node_modules', 'generated'],
+    zedCommand: 'zed', claudeCommand: 'claude', maxLiveSessions: 6, notifications: true, maxTabs: 5, branchPrefix: 'ar-', issuesRepo: '', foldWords: ['package-lock.json', 'go.sum', '.min.', 'node_modules', 'generated'],
     rules: 'Never edit generated files under gen/.\nRun the tests you touched before writing the artifact.', projects,
   },
   agents, context,
+  defaults: agents.map((a) => ({ ...a, model: a.id === 'impl' ? 'sonnet' : a.model })),
   keymap: { toggleLeft: ['Alt+E'], toggleRight: ['Alt+A'], messages: ['Alt+S'], close: ['Escape'] },
   prompts: [
     { id: 'step', name: 'How a step works', where: "Every agent's system prompt, after the Jockey step block", vars: '', skill: '', default: '# How a step works\n- Work from the guidance, then the step this one follows.', text: '# How a step works\n- Work from the guidance, then the step this one follows.' },
@@ -239,7 +240,7 @@ function derive(t: MockTask): Task {
     if (live) status = live.state === 'running' && !live.paused ? of('running', 'Running', live) : of(live.state === 'approval' ? 'approval' : 'waiting', 'Waiting', live)
     else if (last.state === 'idle') status = of('waiting', 'Waiting', last)
     else if (last.state === 'failed' || unsuccessful(last)) status = of('failed', 'Failure', last)
-    else status = last.external ? of('done', 'Success', last) : of('waiting', 'Waiting for next step', last)
+    else status = last.external ? of('done', 'Success', last) : of('waiting', 'Next', last)
   }
   const next: Next = { options: [], text: '', warning: '', elsewhere: [], sisters: t.archived ? [] : t.offers ?? [], ghost: null as Next['ghost'] }
   const count = (id: string) => Math.max(0, ...steps.filter((s) => s.agent === id).map((s) => s.n))
@@ -501,7 +502,6 @@ export const api: Api = {
   RerunChecks: () => ok(undefined),
   ResolveThread: () => ok(undefined),
   RequestCopilotReview: () => ok(undefined),
-  SetUseDefaults: (on) => { settings.config.useDefaults = on; emit('settings:changed', settings); return ok(undefined) },
   CreateSister: () => Promise.reject('Sister tasks need the desktop app'),
   OpenURL: () => ok(undefined),
   MarkPRReady: (id) => { const t = find(id); t.draft = false; t.labels = [...(t.labels ?? []), 'ready']; changed(t); return ok(undefined) },

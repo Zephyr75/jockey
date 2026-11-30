@@ -50,12 +50,6 @@ function setNotify(e: Event) {
   if (cfg.value) cfg.value.notifications = on
   void jockey.attempt('Could not save notifications', () => api.SetNotifications(on))
 }
-function setDefaults(e: Event) {
-  const on = (e.target as HTMLInputElement).checked
-  if (cfg.value) cfg.value.useDefaults = on
-  jockey.edited()
-  void jockey.attempt('Could not change the defaults', () => api.SetUseDefaults(on))
-}
 </script>
 
 <template>
@@ -65,10 +59,6 @@ function setDefaults(e: Event) {
   </div>
 
   <div v-if="cfg" class="rows card">
-    <label class="r">
-      <span class="grow">Use Jockey's default agents and prompts <span class="muted small">agents, prompts and skills come from the repository's defaults/, not from agents.toml and prompts.toml in {{ jockey.settings?.dir ?? '~/.jockey' }} (which are left as they are). Settings &gt; Agents and Context then only show them. For working on Jockey itself</span></span>
-      <input type="checkbox" :checked="cfg.useDefaults" @change="setDefaults" />
-    </label>
     <label class="r">
       <span class="grow">Zed command <span class="muted small">opens worktrees and commits</span></span>
       <input class="val" :value="cfg.zedCommand" @change="setZed" />

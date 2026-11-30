@@ -12,7 +12,7 @@ const counts = computed(() => ({
   active: jockey.tasks.filter((t) => !t.archived).length,
   archived: jockey.tasks.filter((t) => t.archived).length,
 }))
-const groups = computed(() => jockey.groups.map((p) => ({ p, tasks: jockey.panelTasks(p.id) })).filter((g) => !g.p.gone || g.tasks.length))
+const groups = computed(() => jockey.groups.map((p) => ({ p, tasks: jockey.panelTasks(p.id) })).filter((g) => g.tasks.length))
 
 // A sister family's category, named after its big sister (even when only
 // one of its tasks is in this list).
@@ -79,15 +79,13 @@ function addProject() {
             <Icon :name="jockey.isCollapsed(g.p.id) ? 'folder' : 'folder-open'" />
             <span class="name">{{ g.p.name }}</span>
             <span v-if="g.p.gone" class="gone" title="Project removed">removed</span>
-            <span class="n" :title="`${g.tasks.length} open ${g.tasks.length === 1 ? 'task' : 'tasks'}`">{{ g.tasks.length }}</span>
           </button>
-          <span v-if="!jockey.isCollapsed(g.p.id) && !g.tasks.length" class="empty">No open tasks</span>
-          <div v-else-if="!jockey.isCollapsed(g.p.id)" class="nest">
+          <div v-if="!jockey.isCollapsed(g.p.id)" class="nest">
             <div v-for="t in g.tasks" :key="t.id" class="cardw"><TaskCard :task="t" /></div>
           </div>
         </template>
       </template>
-      <div v-if="jockey.left === 'archive' ? !jockey.groups.length : !groups.length" class="none">
+      <div v-if="!jockey.groups.length" class="none">
         <p>No projects yet.</p>
         <button class="btn" @click="addProject">Add a project</button>
       </div>
@@ -193,11 +191,6 @@ aside {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.empty {
-  padding: 4px 12px 8px 36px;
-  font-size: var(--fs-12);
-  color: var(--muted);
 }
 /* the Archive: a family folded into a row like a task's, its tasks indented when unfolded */
 .group.fam {

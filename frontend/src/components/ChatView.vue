@@ -215,7 +215,6 @@ async function send() {
     await api.SendToStep(props.step.id, text)
     // Commands like /context or /usage show in a panel of Claude Code's own: there.
     if (terminalCommand(text)) {
-      jockey.toast(text.split(/\s/)[0] + ' opens in the terminal', 'Switch back with the chat button in the toolbar')
       void jockey.setSessionView('terminal')
     }
     draft.value = ''
@@ -224,7 +223,7 @@ async function send() {
   } catch (e) {
     const procs = await api.SessionElsewhere(props.step.id).catch(() => [])
     if (procs.length) jockey.elsewhere[props.step.id] = procs
-    else jockey.toast('Could not send', errorText(e), true)
+    else jockey.toast('Could not send', errorText(e))
   } finally {
     sending.value = false
   }

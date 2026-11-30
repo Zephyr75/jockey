@@ -325,8 +325,9 @@ func (a *App) emit(ev string, data any) {
 	}
 }
 
-func (a *App) toast(title, body string, isErr bool) {
-	a.emit(EvToast, map[string]any{"title": title, "body": body, "error": isErr})
+// toast shows an error in the window; everything else is a system notification.
+func (a *App) toast(title, body string) {
+	a.emit(EvToast, map[string]any{"title": title, "body": body})
 }
 
 // loop runs the reaper and the PR poller (state and Copilot reviews).
@@ -537,23 +538,6 @@ func (a *App) SaveAppearance(ap settings.Appearance, zedCommand string) error {
 // SetNotifications turns desktop notifications on or off.
 func (a *App) SetNotifications(on bool) error {
 	return a.updateConfig(func(c *settings.Config) { c.Notifications = on })
-}
-
-// SetUseDefaults chooses whether agents, prompts and skills are the
-// repository's defaults/ (to work on jockey itself) or the files in ~/.jockey.
-func (a *App) SetUseDefaults(on bool) error {
-	if err := a.updateConfig(func(c *settings.Config) { c.UseDefaults = on }); err != nil {
-		return err
-	}
-	if err := a.settings.Reload(); err != nil {
-		return err
-	}
-	if err := a.writePlugin(); err != nil {
-		return err
-	}
-	a.emit(EvSettings, a.settings.Snapshot())
-	a.emitAllTasks()
-	return nil
 }
 
 // SetMaxTabs sets how many terminal tabs stay open.

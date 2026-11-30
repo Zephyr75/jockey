@@ -177,7 +177,7 @@ func TestPlanImplementReview(t *testing.T) {
 	plan := store.StepID(tv.ID, "plan-1")
 	waitFor(t, "plan done", func() bool { return stepState(a, plan) == store.Done })
 	v, _ := a.GetTask(tv.ID)
-	if v.Status.Label != "Plan 1 · Waiting for next step" || len(v.Next.Options) != 2 || v.Next.Options[0].Label != "Implement 1" || v.Next.Options[1].Label != "Discuss 1" {
+	if v.Status.Label != "Plan 1 · Next" || len(v.Next.Options) != 2 || v.Next.Options[0].Label != "Implement 1" || v.Next.Options[1].Label != "Discuss 1" {
 		t.Fatalf("after plan: %+v %+v", v.Status, v.Next)
 	}
 
@@ -888,7 +888,7 @@ func TestStatus(t *testing.T) {
 		kind  string
 		label string
 	}{
-		"next":     {store.Task{}, []StepView{step("plan", 1, store.Done, "")}, "waiting", "Plan 1 · Waiting for next step"},
+		"next":     {store.Task{}, []StepView{step("plan", 1, store.Done, "")}, "waiting", "Plan 1 · Next"},
 		"done":     {open, []StepView{step("push", 1, store.Done, ""), {Step: store.Step{Agent: copilotAgent, N: 1, State: store.Done}, Name: "Copilot 1", External: true}}, "done", "Copilot 1 · Success"},
 		"failure":  {store.Task{}, []StepView{step("impl", 1, store.Done, ""), step("review", 1, store.Done, store.Failure)}, "failed", "Review 1 · Failure"},
 		"running":  {open, []StepView{step("impl", 2, store.Running, "")}, "running", "Implement 2 · Running"},
@@ -896,7 +896,7 @@ func TestStatus(t *testing.T) {
 		"approval": {store.Task{}, []StepView{step("impl", 1, store.Approval, "")}, "approval", "Implement 1 · Waiting"},
 		"ended":    {store.Task{}, []StepView{step("impl", 1, store.Failed, "")}, "failed", "Implement 1 · Failure"},
 		"talk":     {open, []StepView{step("push", 1, store.Done, ""), {Step: store.Step{Agent: copilotAgent, N: 1, State: store.Done}, Name: "Copilot 1", External: true}, step("discuss", 1, store.Done, "")}, "done", "Discuss 1 · Success"},
-		"changed":  {open, []StepView{step("push", 1, store.Done, ""), {Step: store.Step{Agent: copilotAgent, N: 1, State: store.Done}, Name: "Copilot 1", External: true}, {Step: store.Step{Agent: "discuss", N: 1, State: store.Done}, Name: "Discuss 1", Diff: true}}, "waiting", "Discuss 1 · Waiting for next step"},
+		"changed":  {open, []StepView{step("push", 1, store.Done, ""), {Step: store.Step{Agent: copilotAgent, N: 1, State: store.Done}, Name: "Copilot 1", External: true}, {Step: store.Step{Agent: "discuss", N: 1, State: store.Done}, Name: "Discuss 1", Diff: true}}, "waiting", "Discuss 1 · Next"},
 	} {
 		if s := statusOf(c.task, c.steps); s.Kind != c.kind || s.Label != c.label {
 			t.Errorf("%s: %+v, want %s %q", name, s, c.kind, c.label)

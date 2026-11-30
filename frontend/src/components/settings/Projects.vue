@@ -43,7 +43,6 @@ const issuesRepo = computed(() => jockey.settings?.config.issuesRepo ?? '')
 async function add() {
   const p = await jockey.attempt('Could not add the project', () => api.AddProject())
   if (p) {
-    jockey.toast('Added ' + p.name, p.path)
     void runChecks()
   }
 }
@@ -53,7 +52,6 @@ async function addPath() {
   const p = await jockey.attempt('Could not add the project', () => api.AddProjectPath(dir))
   if (p) {
     manualPath.value = ''
-    jockey.toast('Added ' + p.name, p.path)
     void runChecks()
   }
 }

@@ -189,7 +189,6 @@ const onProject = (v: string) => (v === ADD ? void addProject() : pickProject(v)
 async function addProject() {
   const pr = await jockey.attempt('Could not add the project', () => api.AddProject())
   if (!pr) return
-  jockey.toast('Added ' + pr.name, pr.path)
   pickProject(pr.id)
 }
 

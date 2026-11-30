@@ -17,7 +17,6 @@ export interface Toast {
   id: number
   title: string
   body: string
-  error: boolean
 }
 
 let toastSeq = 0
@@ -224,7 +223,7 @@ class Jockey {
       else if (d.taskId === this.sel) this.artifactRev++
     })
     on('todos:changed', (ts: Todo[]) => (this.todos = ts ?? []))
-    on('toast', (d: { title: string; body: string; error: boolean }) => this.toast(d.title, d.body, d.error))
+    on('toast', (d: { title: string; body: string }) => this.toast(d.title, d.body))
     on('menu', (what: string) => this.command(what))
     if (isDesktop) {
       // Desktop notifications are only shown while jockey is in the background.
@@ -323,17 +322,18 @@ class Jockey {
     this.persistTabs()
   }
 
-  toast(title: string, body = '', error = false) {
+  /** toast shows an error, or why nothing happened; everything else is a system notification. */
+  toast(title: string, body = '') {
     const id = ++toastSeq
-    this.toasts.push({ id, title, body, error })
-    setTimeout(() => (this.toasts = this.toasts.filter((x) => x.id !== id)), error ? 9000 : 5000)
+    this.toasts.push({ id, title, body })
+    setTimeout(() => (this.toasts = this.toasts.filter((x) => x.id !== id)), 9000)
   }
 
   async attempt<T>(title: string, fn: () => Promise<T>): Promise<T | undefined> {
     try {
       return await fn()
     } catch (e) {
-      this.toast(title, errorText(e), true)
+      this.toast(title, errorText(e))
       return undefined
     }
   }
@@ -632,7 +632,7 @@ class Jockey {
       return
     }
     this.confirmRevert = ''
-    if (await this.attempt('Could not revert ' + step.name, () => api.RevertStep(step.id).then(() => true))) this.toast('Reverted ' + step.name, 'The worktree is back to how it was when it started.')
+    await this.attempt('Could not revert ' + step.name, () => api.RevertStep(step.id))
   }
 
   /** skipStep ends a step at once as succeeded (ok) or failed, to move on. */
@@ -804,23 +804,20 @@ class Jockey {
   async openWorktree() {
     const t = this.selTask
     if (!t) return
-    const lines = await this.attempt('Could not open Zed', () => api.OpenInZed(t.id, ''))
-    if (lines) this.toast('Opening worktree in Zed', lines.join('\n'))
+    await this.attempt('Could not open Zed', () => api.OpenInZed(t.id, ''))
   }
 
   async openDiff(step: Step | null = this.selStep) {
     const t = this.selTask
     if (!t || !step) return
-    const lines = await this.attempt('Could not open the diff', () => api.OpenInZed(t.id, step.id))
-    if (lines) this.toast('Opening ' + step.name + "'s changes in Zed", lines.join('\n'))
+    await this.attempt('Could not open the diff', () => api.OpenInZed(t.id, step.id))
   }
 
   // ---- a step's Claude Code session, e.g. to continue it in Zed ----
 
-  /** copy puts text on the clipboard; the toast names what, or shows the text. */
+  /** copy puts text on the clipboard; when it cannot, the toast shows the text. */
   async copy(text: string, what = text) {
-    if (await copyText(text)) this.toast('Copied', what)
-    else this.toast('Could not copy', what, true)
+    if (!(await copyText(text))) this.toast('Could not copy', what)
   }
 
   copyResume(step: Step) {
@@ -847,7 +844,7 @@ class Jockey {
     } catch (e) {
       const procs = await api.SessionElsewhere(step.id).catch(() => [])
       if (procs.length) this.elsewhere[step.id] = procs
-      else this.toast('Could not resume', errorText(e), true)
+      else this.toast('Could not resume', errorText(e))
     }
   }
 

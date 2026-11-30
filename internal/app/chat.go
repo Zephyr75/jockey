@@ -498,7 +498,7 @@ func (a *App) SendToStep(stepID, text string) error {
 		return err
 	}
 	go func() {
-		fail := func(why string) { a.toast("Could not run "+cut(text, 60), why, true) }
+		fail := func(why string) { a.toast("Could not run "+cut(text, 60), why) }
 		select {
 		case <-started:
 		case <-time.After(time.Minute):

@@ -156,7 +156,6 @@ export interface Config {
   claudeCommand: string
   maxLiveSessions: number
   notifications: boolean
-  useDefaults: boolean // agents, prompts and skills are the repository's defaults/, not ~/.jockey's
   maxTabs: number
   rules: string // followed by every agent
   branchPrefix: string // every new task's branch starts with it
@@ -170,6 +169,7 @@ export type Keymap = Record<string, string[]>
 export interface Settings {
   config: Config
   agents: Agent[]
+  defaults: Agent[] // the default pipeline: what an agent field is compared with
   context: Record<string, Context>
   keymap: Keymap
   prompts: Prompt[] // what jockey adds to agents and fix steps (Settings > Context > Prompts)

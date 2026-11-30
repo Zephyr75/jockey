@@ -387,7 +387,7 @@ func statusOf(t store.Task, steps []StepView) Status {
 	if last.External || untouchedSinceCopilot(steps) {
 		return st("done", "Success", last)
 	}
-	return st("waiting", "Waiting for next step", last)
+	return st("waiting", "Next", last)
 }
 
 // untouchedSinceCopilot reports whether a Copilot step passed and every step

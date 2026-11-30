@@ -45,7 +45,6 @@ async function override() {
   confirmOverride.value = false
   const backup = await jockey.attempt('Could not write ' + (sys.value?.path ?? 'CLAUDE.md'), () => api.OverrideSystemClaudeMd())
   if (backup === undefined) return
-  jockey.toast('Updated ' + (sys.value?.path ?? 'CLAUDE.md'), backup ? 'The previous file is at ' + backup : '')
   refreshSys()
 }
 

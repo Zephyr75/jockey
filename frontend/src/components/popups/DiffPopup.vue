@@ -182,8 +182,7 @@ const close = () => jockey.closeDiffPopup()
 async function openInZed() {
   const s = step.value
   if (!s) return
-  const lines = await jockey.attempt('Could not open Zed', () => api.OpenInZed(s.taskId, s.id))
-  if (lines) jockey.toast('Opening the diff in Zed', lines.join('\n'))
+  await jockey.attempt('Could not open Zed', () => api.OpenInZed(s.taskId, s.id))
 }
 
 const box = ref<HTMLDivElement>()

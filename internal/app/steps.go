@@ -394,7 +394,7 @@ func (a *App) newStep(taskID, agentID, guidance string, n int, state string) (la
 	a.snapshot(t, s.ID) // what Revert goes back to
 	if first, ok := settings.First(a.settings.Agents()); ok && first.ID == agentID && t.Issue != "" {
 		if err := a.writeIssueFile(p, t); err != nil { // the issue may have changed since
-			a.toast("Could not copy issue #"+t.Issue, err.Error(), true)
+			a.toast("Could not copy issue #"+t.Issue, err.Error())
 		}
 	}
 	if err := a.writeTaskFile(p, t); err != nil {
@@ -810,7 +810,7 @@ func (a *App) afterDone(s store.Step) {
 			continue
 		}
 		if _, err := a.StartStep(t.ID, next.ID, "", 0); err != nil {
-			a.toast("Could not start "+next.Name, err.Error(), true)
+			a.toast("Could not start "+next.Name, err.Error())
 		} else {
 			say(next.Name + " started automatically")
 		}
@@ -1044,7 +1044,6 @@ func (a *App) recheckCopilot(t store.Task) {
 	})
 	if changed {
 		a.writeReviewFile(t, s, map[string]string{"status": "done", "ci": "passed"}, nil)
-		a.toast("Copilot step passed", fmt.Sprintf("PR #%d: every review thread resolved and CI passed", t.PRNumber), false)
 		a.emitTask(t.ID)
 	}
 }
@@ -1111,7 +1110,6 @@ func (a *App) collectCopilot(t store.Task) {
 	for _, r := range rs {
 		a.takeCopilotReview(t, r)
 		_ = a.db.Set("copilot:"+t.ID, strconv.FormatInt(r.ID, 10))
-		a.toast("Copilot review arrived", fmt.Sprintf("PR #%d: %d comments", t.PRNumber, len(r.Comments)), false)
 	}
 	if err != nil {
 		log.Printf("copilot reviews of PR #%d: %v", t.PRNumber, err)

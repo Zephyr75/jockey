@@ -334,7 +334,7 @@ func (a *App) createTask(projectID, issue, issueRepo, description, branch string
 		return TaskView{}, err
 	}
 	if err := a.writeIssueFile(p, t); err != nil {
-		a.toast("Could not copy issue #"+t.Issue, err.Error(), true)
+		a.toast("Could not copy issue #"+t.Issue, err.Error())
 	}
 	if err := a.writeTaskFile(p, t); err != nil {
 		return TaskView{}, err
@@ -342,7 +342,7 @@ func (a *App) createTask(projectID, issue, issueRepo, description, branch string
 	if runPlan {
 		if first, ok := settings.First(a.settings.Agents()); ok {
 			if _, err := a.StartStep(t.ID, first.ID, "", 0); err != nil {
-				a.toast("Could not start "+first.Name, err.Error(), true)
+				a.toast("Could not start "+first.Name, err.Error())
 			}
 		}
 	}
@@ -829,9 +829,6 @@ func (a *App) pollReleases() {
 			x.MergeSHA, x.Release = t.MergeSHA, release
 			return nil
 		})
-		if release != "" && release != t.Release {
-			a.toast(refOf(t)+" reached "+release, fmt.Sprintf("PR #%d is in %s", t.PRNumber, release), false)
-		}
 		a.emitTask(t.ID)
 	}
 }
@@ -1005,7 +1002,6 @@ func (a *App) pollPR(t store.Task) {
 		t.PRState, t.Archived, t.ArchivedAt, t.MergeSHA = pr.State, true, pr.At, pr.Merge
 		return nil
 	})
-	a.toast("Archived "+refOf(t), fmt.Sprintf("PR #%d was %s", t.PRNumber, pr.State), false)
 }
 
 func refOf(t store.Task) string {

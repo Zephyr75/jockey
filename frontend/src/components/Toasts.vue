@@ -4,7 +4,7 @@ import { jockey } from '../lib/state'
 
 <template>
   <div v-if="jockey.toasts.length" class="stack" aria-live="polite">
-    <div v-for="t in jockey.toasts" :key="t.id" class="toast popup" :class="{ error: t.error }">
+    <div v-for="t in jockey.toasts" :key="t.id" class="toast popup">
       <span class="title">{{ t.title }}</span>
       <span v-if="t.body" class="body">{{ t.body }}</span>
     </div>
@@ -30,19 +30,13 @@ import { jockey } from '../lib/state'
 }
 .title {
   font-size: var(--fs-12);
-  color: var(--muted);
-}
-.error .title {
   color: var(--approval);
 }
 .body {
   font-family: var(--mono);
   font-size: var(--fs-11-5);
-  color: var(--code-kw);
+  color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
-}
-.error .body {
-  color: var(--text);
 }
 </style>
