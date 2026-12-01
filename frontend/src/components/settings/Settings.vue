@@ -152,8 +152,31 @@ const short = computed(() => dir.value.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/,
     font-size: var(--fs-12);
     color: var(--muted);
   }
+  /* a section: a grey title bar and a lighter zone joined under it */
   .col :deep(.card) {
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--surface) 45%, transparent);
+    overflow: hidden;
+  }
+  .col :deep(.card > .head) {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 8px 14px;
+    background: var(--surface);
+  }
+  .col :deep(.card > .head b) {
+    font-size: var(--fs-13);
+    font-weight: 600;
+  }
+  .col :deep(.card > .head span) {
+    font-size: var(--fs-12);
+    color: var(--muted);
+  }
+  .col :deep(.card > .body) {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px;
   }
 </style>

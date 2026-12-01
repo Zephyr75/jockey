@@ -24,6 +24,7 @@ const unbound = computed(() => actions.filter((a) => !km.value[a.id]?.length))
   </div>
 
   <div class="table card">
+    <div class="head"><b>Shortcuts</b><span>What each key does, and where.</span></div>
     <div v-for="r in rows" :key="r.id" class="r">
       <span class="grow">{{ r.action }}</span>
       <span class="muted small">{{ r.where }}</span>

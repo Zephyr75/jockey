@@ -34,7 +34,7 @@ const tip = (what: string, hidden: boolean, action: string) => `${hidden ? 'Show
     </button>
     <button v-if="counts.running + counts.waiting + counts.approval" class="activity" :class="{ on: jockey.overlay === 'activity' }" title="Show running tasks" @click="jockey.openOverlay(jockey.overlay === 'activity' ? 'none' : 'activity')">
       <span v-if="counts.running" class="item"><span class="dot s-running"></span>{{ counts.running }} running</span>
-      <span v-if="counts.waiting" class="item"><span class="dot s-waiting"></span>{{ counts.waiting }} waiting for input</span>
+      <span v-if="counts.waiting" class="item"><span class="dot s-waiting"></span>{{ counts.waiting }} input</span>
       <span v-if="counts.approval" class="item"><span class="dot s-approval"></span>{{ counts.approval }} needs approval</span>
       <span v-if="counts.projects">across {{ counts.projects }} project{{ counts.projects > 1 ? 's' : '' }}</span>
     </button>

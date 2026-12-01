@@ -34,13 +34,15 @@ const rows = (text: string) => Math.max(8, Math.min(30, text.split('\n').reduce(
     <p v-if="skills" class="muted small">Skills are Claude Code skills Jockey ships with its agents, saved in {{ jockey.settings?.dir ?? '~/.jockey' }}/prompts.toml: an agent's instructions name the one to use. Each one's description, the first line below its name, is what tells Claude when to use it. An emptied skill goes back to its default.</p>
     <p v-else class="muted small">Every text Jockey gives agents besides their instructions, saved in {{ jockey.settings?.dir ?? '~/.jockey' }}/prompts.toml: around each agent's command (Preview full context in Settings › Agents shows the result), the files it writes for them, and the guidance of the steps the PR tab starts. Words in braces are replaced by Jockey. Prompts marked “Go template” use <code v-pre>{{.Field}}</code>, and fall back to their default if they no longer work. An emptied prompt goes back to its default.</p>
     <div v-for="p in shown" :key="p.id" class="editor card">
-      <div class="title">
-        <span class="name">{{ p.name }}<span v-if="p.skill" class="mono muted small"> /jockey:{{ p.skill }}</span><Edited :on="textOf(p.id, p.text).trim() !== p.default.trim()" @reset="reset(p.id)" /></span>
-        <span class="muted small">{{ p.where }}</span>
-        <span class="muted small mono">{{ p.vars }}</span>
+      <div class="head">
+        <b>{{ p.name }}<span v-if="p.skill" class="mono"> /jockey:{{ p.skill }}</span><Edited :on="textOf(p.id, p.text).trim() !== p.default.trim()" @reset="reset(p.id)" /></b>
+        <span>{{ p.where }}</span>
+        <span v-if="p.vars" class="mono">{{ p.vars }}</span>
       </div>
-      <label :for="'prompt-' + p.id" class="sr-only">{{ p.name }}</label>
-      <textarea :id="'prompt-' + p.id" class="area mono" :rows="rows(textOf(p.id, p.text))" :value="textOf(p.id, p.text)" @input="edit(p.id, $event)"></textarea>
+      <div class="body">
+        <label :for="'prompt-' + p.id" class="sr-only">{{ p.name }}</label>
+        <textarea :id="'prompt-' + p.id" class="area mono" :rows="rows(textOf(p.id, p.text))" :value="textOf(p.id, p.text)" @input="edit(p.id, $event)"></textarea>
+      </div>
     </div>
   </div>
 </template>
@@ -50,20 +52,6 @@ const rows = (text: string) => Math.max(8, Math.min(30, text.split('\n').reduce(
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-  .editor {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 16px 18px;
-  }
-  .title {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  .name {
-    font-weight: 600;
   }
   .small {
     font-size: var(--fs-12);

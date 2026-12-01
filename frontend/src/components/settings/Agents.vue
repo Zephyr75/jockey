@@ -175,80 +175,91 @@ function pick(id: string) {
       <span v-if="adding && newName.trim()" class="muted small new-id">id <span class="mono">{{ idFor(newName) }}</span></span>
     </div>
 
-    <div v-if="A" class="editor card">
-      <template v-if="A.builtin">
-        <p class="special">
-          Built in: Jockey runs it, because it works with GitHub. It asks Copilot to review the PR, then waits for the review and the CI checks (checked every
-          minute), and fails when there is something to fix. The PR tab shows both. When it passes, the task is done (green). It writes no report:
-          the review and checks it keeps in {{ A.writes.replace('{n}', 'n') }} are for the steps that fix them.
-        </p>
-      </template>
-      <template v-else>
-        <span class="muted small">ID <span class="mono">{{ A.id }}</span>: made from the name when the agent was created, used by triggers and step names</span>
-        <p v-if="A.id === firstId" class="first"><Icon name="play" :size="12" />First in the list: it starts every task and every sister task. Move another agent above it to change that.</p>
-        <div class="grid2">
-          <label class="field"><span>Name <Edited v-if="def" :on="edited('name')" @reset="reset('name')" /></span><input class="input" :value="A.name" @input="set('name', val($event))" /></label>
-          <label class="field"><span>Writes artifact <Edited v-if="def" :on="edited('writes')" @reset="reset('writes')" /></span><input class="input mono" :value="A.writes" @input="set('writes', val($event))" /></label>
-        </div>
-        <label class="field"><span>Command sent to Claude Code <Edited v-if="def" :on="edited('command')" @reset="reset('command')" /></span><input class="input mono" :value="A.command" @input="set('command', val($event))" /></label>
-        <div class="field">
-          <span>Model <Edited v-if="def" :on="edited('model')" @reset="reset('model')" /></span>
-          <div class="segs">
-            <button v-for="[v, l] in models" :key="v" class="seg" :class="{ on: A.model === v }" @click="set('model', v)">{{ l }}</button>
-          </div>
-        </div>
-        <div class="field">
-          <span>Effort <Edited v-if="def" :on="edited('effort')" @reset="reset('effort')" /></span>
-          <div class="segs">
-            <button v-for="v in efforts" :key="v" class="seg" :class="{ on: (A.effort || 'xhigh') === v }" @click="set('effort', v)">{{ v }}</button>
-          </div>
-        </div>
-      </template>
-      <div class="field">
-        <span>Starts <Edited v-if="def" :on="edited('trigger')" @reset="reset('trigger')" /></span>
-        <Dropdown class="starts" :items="triggers" :value="A.trigger" @pick="set('trigger', $event)" />
-      </div>
-      <template v-if="!A.builtin">
-        <div class="field">
-          <span>Its steps</span>
-          <label class="box"><input type="checkbox" :checked="A.revert" @change="set('revert', checked($event))" /> Can be reverted <Edited v-if="def" :on="edited('revert')" @reset="reset('revert')" /></label>
-          <span class="hint">On its latest step, once all steps finished and none committed since: undoes it and the steps after it.</span>
-          <label class="box"><input type="checkbox" :checked="A.rerun" @change="set('rerun', checked($event))" /> Can be rerun <Edited v-if="def" :on="edited('rerun')" @reset="reset('rerun')" /></label>
-          <span class="hint">On the latest step, once all steps finished: runs it again on the worktree as it is now.</span>
-          <label class="box"><input type="checkbox" :checked="A.choose" @change="set('choose', checked($event))" /> Asks you to choose <Edited v-if="def" :on="edited('choose')" @reset="reset('choose')" /></label>
-          <span class="hint">When its artifact has an Options section, Next step asks you to name the option to take in the guidance.</span>
-        </div>
-        <div class="checks">
-          <label title="Leaves out the common rules"><input type="checkbox" :checked="A.ignoreRules" @change="set('ignoreRules', checked($event))" /> Ignore the common rules <Edited v-if="def" :on="edited('ignoreRules')" @reset="reset('ignoreRules')" /></label>
-          <label title="Listed in the diff pop-up"><input type="checkbox" :checked="A.showDiff" @change="set('showDiff', checked($event))" /> Makes changes <Edited v-if="def" :on="edited('showDiff')" @reset="reset('showDiff')" /></label>
-          <label title="Its Changes are the whole work's, sister tasks included, not one commit's"><input type="checkbox" :checked="A.fullDiff" @change="set('fullDiff', checked($event))" /> Sees all changes <Edited v-if="def" :on="edited('fullDiff')" @reset="reset('fullDiff')" /></label>
-          <label title="Offers sister tasks for other repositories"><input type="checkbox" :checked="A.sisters" @change="set('sisters', checked($event))" /> Can create sister tasks <Edited v-if="def" :on="edited('sisters')" @reset="reset('sisters')" /></label>
-        </div>
-      </template>
-      <div v-for="[k, label] in ([['next', A.builtin ? 'When it passes, Next step offers' : 'After its step succeeds, Next step offers'], ['onFail', A.builtin ? 'When there is something to fix (and while it waits), Next step offers' : 'After its step fails, Next step offers']] as [ListKey, string][])" :key="k" class="field">
-        <span>{{ label }} <Edited v-if="def" :on="edited(k)" @reset="reset(k)" /></span>
-        <div class="offers">
-          <span v-for="(id, i) in A[k] ?? []" :key="id" class="offer" :class="{ main: i === 0 }" :title="i === 0 ? 'The highlighted button' : ''">{{ nameOf(id) }}<button class="x" :aria-label="'Remove ' + nameOf(id)" @click="dropFrom(k, id)">×</button></span>
-          <Dropdown v-if="addable(k).length" :items="addable(k)" @pick="addTo(k, $event)"><Icon name="plus" :size="11" />Add</Dropdown>
-          <span v-if="k === 'onFail' && !(A[k] ?? []).length && !A.builtin" class="muted small">{{ A.name }} again</span>
+    <div v-if="A" class="editor">
+      <div v-if="A.builtin" class="card">
+        <div class="head"><b>Built in</b><span>Run by Jockey, because it works with GitHub.</span></div>
+        <div class="body">
+          <p class="special">
+            It asks Copilot to review the PR, then waits for the review and the CI checks (checked every minute), and fails when there is something to fix. The PR tab shows both.
+            When it passes, the task is done (green). It writes no report: the review and checks it keeps in {{ A.writes.replace('{n}', 'n') }} are for the steps that fix them.
+          </p>
         </div>
       </div>
-      <template v-if="!A.builtin">
-        <label class="field"
-          ><span>Runs without asking (one Claude Code permission rule per line) <Edited v-if="def" :on="edited('allow')" @reset="reset('allow')" /></span>
-          <textarea class="area mono" rows="2" placeholder="Bash(make test-path:*)" :value="(A.allow ?? []).join('\n')" @input="set('allow', val($event).split('\n'))"></textarea>
-          <span class="hint flat">Tools and commands this agent may use without a permission prompt. Your rules still apply: only list what they allow.</span>
-        </label>
-        <label class="field"><span>Instructions (the agent's skill: what it reads, does and writes) <Edited v-if="def" :on="edited('instructions')" @reset="reset('instructions')" /></span><textarea class="area mono" rows="7" :value="A.instructions" @input="set('instructions', val($event))"></textarea></label>
-        <ContextPreview :agent="A" />
-        <div class="actions">
-          <span class="muted small">Placeholders: {{ '{task} {guidance} {n} {sha} {issue} {base}' }}</span>
-          <span class="grow"></span>
-          <button class="btn ghost" :disabled="index <= 0" @click="move(-1)">Move up</button>
-          <button class="btn ghost" :disabled="index === claudeAgents.length - 1" @click="move(1)">Move down</button>
-          <button class="btn" :class="confirmDelete ? 'danger' : 'ghost'" @click="remove">{{ confirmDelete ? 'Remove ' + A.name + '?' : 'Remove' }}</button>
+      <div v-else class="card">
+        <div class="head"><b>Identity</b><span>ID <span class="mono">{{ A.id }}</span>, made from the name when the agent was created, used by triggers and step names.</span></div>
+        <div class="body">
+          <p v-if="A.id === firstId" class="first"><Icon name="play" :size="12" />First in the list: it starts every task and every sister task. Move another agent above it to change that.</p>
+          <div class="grid2">
+            <label class="field"><span>Name <Edited v-if="def" :on="edited('name')" @reset="reset('name')" /></span><input class="input" :value="A.name" @input="set('name', val($event))" /></label>
+            <label class="field"><span>Writes artifact <Edited v-if="def" :on="edited('writes')" @reset="reset('writes')" /></span><input class="input mono" :value="A.writes" @input="set('writes', val($event))" /></label>
+          </div>
+          <label class="field"><span>Command sent to Claude Code <Edited v-if="def" :on="edited('command')" @reset="reset('command')" /></span><input class="input mono" :value="A.command" @input="set('command', val($event))" /></label>
         </div>
-      </template>
+      </div>
+      <div v-if="!A.builtin" class="card">
+        <div class="head"><b>Model</b><span>Which Claude runs it, and how hard it thinks.</span></div>
+        <div class="body">
+          <div class="field">
+            <span>Model <Edited v-if="def" :on="edited('model')" @reset="reset('model')" /></span>
+            <div class="segs">
+              <button v-for="[v, l] in models" :key="v" class="seg" :class="{ on: A.model === v }" @click="set('model', v)">{{ l }}</button>
+            </div>
+          </div>
+          <div class="field">
+            <span>Effort <Edited v-if="def" :on="edited('effort')" @reset="reset('effort')" /></span>
+            <div class="segs">
+              <button v-for="v in efforts" :key="v" class="seg" :class="{ on: (A.effort || 'xhigh') === v }" @click="set('effort', v)">{{ v }}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="head"><b>Flow</b><span>When it starts, and what Next step offers after it.</span></div>
+        <div class="body">
+          <div class="field">
+            <span>Starts <Edited v-if="def" :on="edited('trigger')" @reset="reset('trigger')" /></span>
+            <Dropdown class="starts" wide :items="triggers" :value="A.trigger" @pick="set('trigger', $event)" />
+          </div>
+          <div v-for="[k, label] in ([['next', A.builtin ? 'When it passes, Next step offers' : 'After its step succeeds, Next step offers'], ['onFail', A.builtin ? 'When there is something to fix (and while it waits), Next step offers' : 'After its step fails, Next step offers']] as [ListKey, string][])" :key="k" class="field">
+            <span>{{ label }} <Edited v-if="def" :on="edited(k)" @reset="reset(k)" /></span>
+            <div class="offers">
+              <span v-for="(id, i) in A[k] ?? []" :key="id" class="offer" :class="{ main: i === 0 }" :title="i === 0 ? 'The highlighted button' : ''">{{ nameOf(id) }}<button class="x" :aria-label="'Remove ' + nameOf(id)" @click="dropFrom(k, id)">×</button></span>
+              <Dropdown v-if="addable(k).length" :items="addable(k)" @pick="addTo(k, $event)"><Icon name="plus" :size="11" />Add</Dropdown>
+              <span v-if="k === 'onFail' && !(A[k] ?? []).length && !A.builtin" class="muted small">{{ A.name }} again</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div v-if="!A.builtin" class="card">
+        <div class="head"><b>Its steps</b><span>What Jockey does around them.</span></div>
+        <div class="body checks">
+          <label class="cb"><input type="checkbox" :checked="A.revert" @change="set('revert', checked($event))" /><span class="ct"><span>Can be reverted <Edited v-if="def" :on="edited('revert')" @reset="reset('revert')" /></span><span class="hint">On its latest step, once all steps finished and none committed since: undoes it and the steps after it.</span></span></label>
+          <label class="cb"><input type="checkbox" :checked="A.rerun" @change="set('rerun', checked($event))" /><span class="ct"><span>Can be rerun <Edited v-if="def" :on="edited('rerun')" @reset="reset('rerun')" /></span><span class="hint">On the latest step, once all steps finished: runs it again on the worktree as it is now.</span></span></label>
+          <label class="cb"><input type="checkbox" :checked="A.choose" @change="set('choose', checked($event))" /><span class="ct"><span>Asks you to choose <Edited v-if="def" :on="edited('choose')" @reset="reset('choose')" /></span><span class="hint">When its artifact has an Options section, Next step asks you to name the option to take in the guidance.</span></span></label>
+          <label class="cb"><input type="checkbox" :checked="A.showDiff" @change="set('showDiff', checked($event))" /><span class="ct"><span>Makes changes <Edited v-if="def" :on="edited('showDiff')" @reset="reset('showDiff')" /></span><span class="hint">Its steps are listed in the diff pop-up.</span></span></label>
+          <label class="cb"><input type="checkbox" :checked="A.fullDiff" @change="set('fullDiff', checked($event))" /><span class="ct"><span>Sees all changes <Edited v-if="def" :on="edited('fullDiff')" @reset="reset('fullDiff')" /></span><span class="hint">Its Changes are the whole work's, sister tasks included, not one commit's.</span></span></label>
+          <label class="cb"><input type="checkbox" :checked="A.sisters" @change="set('sisters', checked($event))" /><span class="ct"><span>Can create sister tasks <Edited v-if="def" :on="edited('sisters')" @reset="reset('sisters')" /></span><span class="hint">Offers sister tasks for other repositories.</span></span></label>
+          <label class="cb"><input type="checkbox" :checked="A.ignoreRules" @change="set('ignoreRules', checked($event))" /><span class="ct"><span>Ignores the common rules <Edited v-if="def" :on="edited('ignoreRules')" @reset="reset('ignoreRules')" /></span><span class="hint">Leaves out the Rules of Settings › Context.</span></span></label>
+        </div>
+      </div>
+      <div v-if="!A.builtin" class="card">
+        <div class="head"><b>Instructions</b><span>What it reads, does and writes. Placeholders: {{ '{task} {guidance} {n} {sha} {issue} {base}' }}</span></div>
+        <div class="body">
+          <label class="field"
+            ><span>Runs without asking (one Claude Code permission rule per line) <Edited v-if="def" :on="edited('allow')" @reset="reset('allow')" /></span>
+            <textarea class="area mono" rows="2" placeholder="Bash(make test-path:*)" :value="(A.allow ?? []).join('\n')" @input="set('allow', val($event).split('\n'))"></textarea>
+            <span class="hint">Tools and commands this agent may use without a permission prompt. Your rules still apply: only list what they allow.</span>
+          </label>
+          <label class="field"><span>Instructions (the agent's skill) <Edited v-if="def" :on="edited('instructions')" @reset="reset('instructions')" /></span><textarea class="area mono" rows="9" :value="A.instructions" @input="set('instructions', val($event))"></textarea></label>
+          <ContextPreview :agent="A" />
+        </div>
+      </div>
+      <div v-if="!A.builtin" class="actions">
+        <span class="grow"></span>
+        <button class="btn ghost" :disabled="index <= 0" @click="move(-1)">Move up</button>
+        <button class="btn ghost" :disabled="index === claudeAgents.length - 1" @click="move(1)">Move down</button>
+        <button class="btn" :class="confirmDelete ? 'danger' : 'ghost'" @click="remove">{{ confirmDelete ? 'Remove ' + A.name + '?' : 'Remove' }}</button>
+      </div>
     </div>
   </div>
 </template>
@@ -259,17 +270,18 @@ function pick(id: string) {
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface);
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--surface) 45%, transparent);
   }
   .pp {
-    padding: 3px 9px;
-    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 12px;
     font-size: var(--fs-12-5);
-    border: 1px solid var(--border);
-    background: var(--bg);
+    background: var(--surface);
   }
   .pp.auto {
     background: var(--sel);
@@ -299,8 +311,8 @@ function pick(id: string) {
   .add {
     margin-top: 6px;
     height: 28px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
+    border-radius: 8px;
+    border: 0;
     background: transparent;
     color: var(--muted);
   }
@@ -309,7 +321,7 @@ function pick(id: string) {
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 16px 18px;
+    min-width: 0;
   }
   .grid2 {
     display: grid;
@@ -318,19 +330,25 @@ function pick(id: string) {
   }
   .segs {
     display: flex;
-    gap: 4px;
+    gap: 6px;
     flex-wrap: wrap;
   }
   .checks {
-    display: flex;
-    gap: 18px;
-    flex-wrap: wrap;
+    gap: 10px;
     font-size: var(--fs-13);
   }
-  .checks label {
+  .cb {
     display: flex;
-    align-items: center;
-    gap: 6px;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+  }
+  .cb input {
+    margin-top: 2px;
+  }
+  .ct {
+    display: flex;
+    flex-direction: column;
   }
   .actions {
     display: flex;
@@ -339,8 +357,17 @@ function pick(id: string) {
     flex-wrap: wrap;
   }
   .starts {
-    height: 30px;
+    width: 100%;
     max-width: 340px;
+  }
+  /* a filled select, like the text fields */
+  .starts :deep(.chip) {
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: var(--fs-13);
   }
   .new-name {
     margin-top: 6px;
@@ -349,19 +376,14 @@ function pick(id: string) {
   .new-id {
     padding: 2px 4px;
   }
-  .pp {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
   .badge {
     display: inline-flex;
     align-items: center;
     gap: 3px;
     margin-left: 6px;
-    padding: 0 5px;
-    border-radius: 3px;
-    border: 1px solid var(--border);
+    padding: 0 6px;
+    border-radius: 8px;
+    background: var(--surface);
     color: var(--muted);
     font-size: var(--fs-10-5);
     font-weight: 400;
@@ -375,31 +397,16 @@ function pick(id: string) {
     font-size: var(--fs-12-5);
     color: var(--muted);
   }
-  .box {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--fs-13);
-  }
   .hint {
-    margin: -2px 0 4px 22px;
     font-size: var(--fs-12);
     line-height: 1.45;
     color: var(--muted);
   }
-  .hint.flat {
-    margin-left: 0;
-  }
-  .field > .hint:last-child {
-    margin-bottom: 0;
-  }
   .special {
     margin: 0;
-    padding: 8px 10px;
-    border-radius: 6px;
-    border: 1px solid var(--waiting-dot);
     font-size: var(--fs-12-5);
     line-height: 1.5;
+    color: var(--muted);
   }
   .offers {
     display: flex;
@@ -412,14 +419,19 @@ function pick(id: string) {
     align-items: center;
     gap: 2px;
     height: 24px;
-    padding: 0 2px 0 8px;
-    border-radius: 4px;
-    border: 1px solid var(--border);
+    padding: 0 2px 0 9px;
+    border-radius: 6px;
     background: var(--surface);
     font-size: var(--fs-12-5);
   }
   .offer.main {
-    border-color: var(--accent);
+    background: var(--sel);
+    color: var(--accent);
+  }
+  .offers :deep(.chip) {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
   }
   .offer .x {
     border: 0;

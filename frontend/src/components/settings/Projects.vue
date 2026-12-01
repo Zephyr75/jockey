@@ -76,6 +76,7 @@ const openInZed = (id: string) => jockey.attempt('Could not open Zed', () => api
   </div>
 
   <div class="checks card">
+    <div class="head"><b>Environment</b><span>The tools Jockey runs.</span></div>
     <div v-for="c in global" :key="c.label" class="check" :class="{ bad: !c.ok }">
       <span class="ico"><Icon :name="c.ok ? 'check' : 'warn'" /></span>
       <span class="label">{{ c.label }}</span>
@@ -88,7 +89,7 @@ const openInZed = (id: string) => jockey.attempt('Could not open Zed', () => api
   </div>
 
   <div v-for="p in jockey.projects" :key="p.id" class="proj card">
-    <div class="row">
+    <div class="head row">
       <Icon name="folder" :size="15" />
       <span class="name">{{ p.name }}</span>
       <span class="path">{{ p.path }}</span>
@@ -97,6 +98,7 @@ const openInZed = (id: string) => jockey.attempt('Could not open Zed', () => api
       <button class="btn ghost" @click="openInZed(p.id)">Open in Zed</button>
       <button class="btn" :class="confirmRemove === p.id ? 'danger' : 'ghost'" @click="remove(p)">{{ confirmRemove === p.id ? 'Remove from Jockey?' : 'Remove' }}</button>
     </div>
+    <div class="body">
     <div class="grid4">
       <label class="field">GitHub repo<input class="input mono" :value="p.repo" placeholder="owner/name" @input="set(p, 'repo', $event)" /></label>
       <label class="field" title="Worktrees start from it and PRs target it">Base branch<input class="input mono" :value="p.baseBranch" @input="set(p, 'baseBranch', $event)" /></label>
@@ -108,6 +110,7 @@ const openInZed = (id: string) => jockey.attempt('Could not open Zed', () => api
     </label>
     <div v-for="c in failing(p.id)" :key="c.label" class="check bad">
       <span class="ico"><Icon name="warn" /></span><span class="label">{{ c.label }}</span><span class="detail">{{ c.detail }}</span>
+    </div>
     </div>
   </div>
 
@@ -172,8 +175,16 @@ const openInZed = (id: string) => jockey.attempt('Could not open Zed', () => api
   .proj {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 14px 16px;
+  }
+  .proj.card > .head.row > .name {
+    color: var(--text);
+    font-size: var(--fs-13);
+  }
+  .proj.card > .head.row {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px 6px 14px;
   }
   .proj .check {
     padding: 0;

@@ -63,7 +63,7 @@ const stepInfo = (s: Step) => (s.external ? 'Run by Jockey · PR #' + t.value?.p
 
 // A label opens each run of steps that share what Changes shows: a commit, the
 // branch's changes against its base (Copilot and Explain), or the uncommitted work.
-const groupOf = (s: Step) => (s.full ? 'branch' : s.commit || (s.diff ? 'uncommitted' : ''))
+const groupOf = (s: Step) => (s.full ? 'branch' : s.commit || (s.diff ? 'draft' : ''))
 // A run's label sits before its first step that makes changes: the steps ahead of it
 // in the run (a Plan) only read, they are not part of what the commit holds.
 const makes = (s: Step) => s.full || !!jockey.settings?.agents.find((a) => a.id === s.agent)?.showDiff

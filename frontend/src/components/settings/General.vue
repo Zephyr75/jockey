@@ -59,6 +59,7 @@ function setNotify(e: Event) {
   </div>
 
   <div v-if="cfg" class="rows card">
+    <div class="head"><b>Behaviour</b><span>How tasks, branches and tabs work.</span></div>
     <label class="r">
       <span class="grow">Zed command <span class="muted small">opens worktrees and commits</span></span>
       <input class="val" :value="cfg.zedCommand" @change="setZed" />
@@ -79,6 +80,9 @@ function setNotify(e: Event) {
       <span class="grow">Fold words <span class="muted small">comma separated. A changed file whose path has one starts folded</span></span>
       <input class="val wide" :value="cfg.foldWords.join(', ')" @change="setFoldWords" />
     </label>
+  </div>
+  <div v-if="cfg" class="rows card">
+    <div class="head"><b>Notifications</b><span>When Jockey tells you something.</span></div>
     <label class="r">
       <span class="grow">Desktop notifications <span class="muted small">when a step needs you or ends, while Jockey is in the background</span></span>
       <input type="checkbox" :checked="cfg.notifications" @change="setNotify" />
@@ -110,9 +114,9 @@ function setNotify(e: Event) {
   .val {
     font-family: var(--mono);
     font-size: var(--fs-12-5);
-    padding: 3px 8px;
-    border-radius: 4px;
-    border: 1px solid var(--border);
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 0;
     background: var(--surface);
     color: var(--text);
     width: 220px;
@@ -126,5 +130,6 @@ function setNotify(e: Event) {
   }
   .val:focus {
     outline: none;
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 </style>

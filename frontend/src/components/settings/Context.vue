@@ -102,23 +102,26 @@ const clearKnowledge = () => update((c) => (c.knowledge = ''))
     </div>
     <div class="col">
       <div v-if="selId === 'rules'" class="editor card">
-        <div class="title">
-          <span class="name">Rules</span>
-          <span class="muted small">
+        <div class="head">
+          <b>Rules</b>
+          <span>
             In every agent's system prompt, e.g. what it may and may not do.
             {{ ignoring.length ? `Ignored by ${ignoring.join(', ')} (Settings > Agents).` : 'An agent can ignore them in Settings > Agents.' }}
           </span>
         </div>
-        <label for="rulestext" class="sr-only">Rules</label>
-        <textarea id="rulestext" class="area mono" rows="12" :value="jockey.settings?.config.rules ?? ''" placeholder="e.g. Never run git commit or git push&#10;Never touch migrations/" @input="setRules"></textarea>
+        <div class="body">
+          <label for="rulestext" class="sr-only">Rules</label>
+          <textarea id="rulestext" class="area mono" rows="12" :value="jockey.settings?.config.rules ?? ''" placeholder="e.g. Never run git commit or git push&#10;Never touch migrations/" @input="setRules"></textarea>
+        </div>
       </div>
       <Prompts v-else-if="selId === 'prompts'" />
       <Prompts v-else-if="selId === 'skills'" skills />
       <div v-else class="editor card">
-        <div class="title">
-          <span class="name">{{ proj ? proj.name : 'General context' }}</span>
-          <span class="muted small">{{ proj ? `Added for tasks in ${proj.name}, after the general context` : 'Given to every agent in every project' }}</span>
+        <div class="head">
+          <b>{{ proj ? proj.name : 'General context' }}</b>
+          <span>{{ proj ? `Added for tasks in ${proj.name}, after the general context` : 'Given to every agent in every project' }}</span>
         </div>
+        <div class="body">
         <label for="ctxtext" class="sr-only">Context markdown</label>
         <textarea id="ctxtext" class="area mono" rows="12" :value="C.text" @input="setText"></textarea>
         <div v-if="proj" class="row">
@@ -133,6 +136,7 @@ const clearKnowledge = () => update((c) => (c.knowledge = ''))
             </button>
             <button v-if="C.knowledge" class="btn ghost" @click="clearKnowledge">Clear</button>
           </div>
+        </div>
         </div>
       </div>
       <div v-if="sys && (selId === 'rules' || selId === 'general')" class="sys card">
@@ -168,18 +172,6 @@ const clearKnowledge = () => update((c) => (c.knowledge = ''))
   }
   .editor {
     flex: 999 1 420px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 16px 18px;
-  }
-  .title {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  .title .name {
-    font-weight: 600;
   }
   .small {
     font-size: var(--fs-12);

@@ -71,6 +71,7 @@ function setFont(kind: 'ui' | 'term', e: Event) {
   </div>
 
   <div class="themes card" role="radiogroup" aria-label="Theme">
+    <div class="head"><b>Theme</b><span>Dark, light, or following your system.</span></div>
     <div v-for="t in themes" :key="t.id" class="theme" :class="{ on: jockey.themeName === t.id }">
       <span class="shot">
         <span v-for="th in [t.dark, t.light]" :key="th" class="pane" :data-theme="th" :title="th === t.dark ? t.darkName : t.lightName">
@@ -102,6 +103,7 @@ function setFont(kind: 'ui' | 'term', e: Event) {
   </div>
 
   <div v-if="ap" class="rows card">
+    <div class="head"><b>Interface</b><span>Fonts and the session view.</span></div>
     <label class="r">
       <span class="grow">UI font</span>
       <input class="val" :value="`${ap.uiFont} ${ap.uiFontSize}`" @change="setFont('ui', $event)" />
@@ -228,9 +230,9 @@ function setFont(kind: 'ui' | 'term', e: Event) {
   .val {
     font-family: var(--mono);
     font-size: var(--fs-12-5);
-    padding: 3px 8px;
-    border-radius: 4px;
-    border: 1px solid var(--border);
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 0;
     background: var(--surface);
     color: var(--text);
     text-align: right;
@@ -245,5 +247,34 @@ function setFont(kind: 'ui' | 'term', e: Event) {
   }
   .val:focus {
     outline: none;
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  /* the dark / light / system and session view choices: round chips */
+  .modes,
+  .views {
+    height: auto;
+    gap: 4px;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .modes > button,
+  .views > button {
+    flex: none;
+    height: 24px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--muted);
+  }
+  .modes > button + button,
+  .views > button + button {
+    border-left: 0;
+  }
+  .modes > button.on,
+  .views > button.on {
+    background: var(--sel);
+    color: var(--accent);
   }
 </style>

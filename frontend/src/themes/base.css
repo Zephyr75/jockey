@@ -167,17 +167,18 @@ button[aria-disabled='true'] {
 
 /* segmented choice buttons */
 .seg {
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 6px;
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 12px;
   font-size: var(--fs-12-5);
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
+  border: 0;
+  background: var(--surface);
+  color: var(--muted);
   white-space: nowrap;
 }
 .seg.on {
   background: var(--sel);
+  color: var(--accent);
 }
 
 /* Zed-style toggle group: one bordered pill split into equal segments */
@@ -261,9 +262,9 @@ button[aria-disabled='true'] {
 .input {
   height: 30px;
   padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg);
+  border-radius: 8px;
+  border: 0;
+  background: var(--surface);
   color: var(--text);
   font-size: var(--fs-13);
   min-width: 0;
@@ -276,40 +277,38 @@ select.input {
   background-repeat: no-repeat;
   background-position: right 8px center;
 }
-/* Checkboxes are Zed's Switch: a round thumb in a pill, at jockey's 13px
-   for Zed's 16px (32x20 there). */
+/* Checkboxes: a small rounded square, blue with a check when on */
 input[type='checkbox'] {
   appearance: none;
   flex: none;
   position: relative;
-  width: 26px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   margin: 0;
-  border-radius: 999px;
-  border: 1px solid var(--border);
+  border-radius: 4px;
+  border: 0;
   background: var(--surface);
   vertical-align: middle;
   cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
+  transition: background 0.12s;
 }
 input[type='checkbox']::before {
   content: '';
   position: absolute;
+  left: 5px;
   top: 2px;
-  left: 2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--muted);
-  transition: transform 0.12s, background 0.12s;
+  width: 4px;
+  height: 8px;
+  border: solid var(--button-text);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  opacity: 0;
 }
 input[type='checkbox']:checked {
   background: var(--button);
-  border-color: var(--button);
 }
 input[type='checkbox']:checked::before {
-  transform: translateX(10px);
-  background: var(--button-text);
+  opacity: 1;
 }
 input[type='checkbox']:disabled {
   opacity: 0.5;
@@ -327,14 +326,15 @@ input[type='checkbox']:focus-visible {
 .input:focus,
 .area:focus {
   outline: none;
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .area {
   resize: vertical;
   padding: 10px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg);
+  border-radius: 8px;
+  border: 0;
+  background: var(--surface);
   color: var(--text);
   line-height: 1.6;
 }
