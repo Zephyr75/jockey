@@ -183,6 +183,29 @@ func (a *App) MyIssues(projectID string) ([]github.Issue, error) {
 	return is, nil
 }
 
+// OpenIssues lists the open issues of the same repositories as MyIssues, for
+// the New task search: yours first, each with its labels and last update.
+func (a *App) OpenIssues(projectID string) ([]github.Issue, error) {
+	p, ok := a.settings.Project(projectID)
+	if !ok {
+		return nil, fmt.Errorf("unknown project %q", projectID)
+	}
+	repo := a.settings.Config().IssuesOf(p)
+	if repo == "" {
+		return nil, errors.New("the project has no GitHub repo")
+	}
+	is, err := a.gh.OpenIssues(a.ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	if p.Repo != "" && p.Repo != repo {
+		if own, err := a.gh.OpenIssues(a.ctx, p.Repo); err == nil { // a repository without issues must not hide the others
+			is = append(is, own...)
+		}
+	}
+	return is, nil
+}
+
 var nonWord = regexp.MustCompile(`[^a-z0-9 ]+`)
 
 // LocalSlug is local-<first three words of the description>.
@@ -230,12 +253,14 @@ func titleFromDescription(desc string) string {
 // prefix + the task's slug.
 // files are copied to the run dir's attachments/, which TASK.md lists.
 func (a *App) CreateTask(projectID, issue, description, branch string, runPlan bool, files []string) (TaskView, error) {
-	return a.createTask(projectID, issue, "", description, branch, runPlan, files)
+	return a.createTask(projectID, issue, "", description, branch, "", runPlan, files)
 }
 
 // createTask is CreateTask; issueRepo is the repository holding the issue
-// when it is not the project's (a sister task), else "".
-func (a *App) createTask(projectID, issue, issueRepo, description, branch string, runPlan bool, files []string) (TaskView, error) {
+// when it is not the project's (a sister task), else "". slug names the task
+// (its run folder and worktree) instead of the issue number, for a follow-up
+// of a task of the same issue in the same project.
+func (a *App) createTask(projectID, issue, issueRepo, description, branch, slug string, runPlan bool, files []string) (TaskView, error) {
 	issue = strings.TrimSpace(issue)
 	description = strings.TrimSpace(description)
 	branch = strings.TrimSpace(branch)
@@ -285,14 +310,22 @@ func (a *App) createTask(projectID, issue, issueRepo, description, branch string
 			taken[t.Slug] = true
 		}
 	}
-	slug := issue
-	if issue == "" {
+	switch {
+	case slug != "":
+		base := slug
+		for i := 2; taken[slug]; i++ {
+			slug = fmt.Sprintf("%s-%d", base, i)
+		}
+	case issue == "":
 		base := LocalSlug(description)
 		slug = base
 		for i := 2; taken[slug]; i++ {
 			slug = fmt.Sprintf("%s-%d", base, i)
 		}
-	} else if taken[slug] {
+	default:
+		slug = issue
+	}
+	if slug == issue && taken[slug] {
 		return TaskView{}, fmt.Errorf("a task for #%s already exists in %s", issue, p.Name)
 	}
 
@@ -876,8 +909,8 @@ func (a *App) OpenURL(link string) error {
 	return openWith(link)
 }
 
-// pollPRs archives tasks whose PR was merged or closed, and collects the CI
-// checks and Copilot reviews of the open ones.
+// pollPRs records the state of merged or closed PRs, and collects the CI
+// checks and Copilot reviews of the open ones. Only the user archives a task.
 func (a *App) pollPRs() {
 	if !a.pollMu.TryLock() {
 		return
@@ -997,9 +1030,10 @@ func (a *App) pollPR(t store.Task) {
 		a.collectFeedback(t)
 		return
 	}
-	a.stopTaskSessions(t.ID)
+	// The task stays in Tasks: it shows the PR's end, and the user archives it
+	// (which stops its sessions). The PR is no longer open, so polling ends.
 	_ = a.updateTask(t.ID, func(t *store.Task) error {
-		t.PRState, t.Archived, t.ArchivedAt, t.MergeSHA = pr.State, true, pr.At, pr.Merge
+		t.PRState, t.MergeSHA = pr.State, pr.Merge
 		return nil
 	})
 }

@@ -22,6 +22,7 @@ import (
 // SisterOffer is a repository a step asks for, without a sister task yet.
 type SisterOffer struct {
 	Repo    string `json:"repo"`    // as the artifact names it, e.g. okai-tcp-server
+	Key     string `json:"key"`     // what CreateSister takes: Repo, or Repo and the title for a follow-up in the task's own repository
 	Scope   string `json:"scope"`   // what that part covers
 	Project string `json:"project"` // the jockey project for it; "" when not added yet
 	Part    string `json:"part"`    // its line in the plan's Parts overview, else the start of Scope
@@ -307,7 +308,12 @@ func (a *App) sisterOffers(t store.Task, steps []StepView, agents []settings.Age
 		}
 		for _, o := range planRepos(art.Body) {
 			o.From = art.Path
-			if i := slices.IndexFunc(asked, func(x SisterOffer) bool { return x.Repo == o.Repo }); i >= 0 {
+			o.Project, _ = a.projectFor(o.Repo)
+			o.Key = o.Repo
+			if o.Project != "" && o.Project == t.Project {
+				o.Key = o.Repo + ": " + offerTitle(o.Scope) // a follow-up in the task's repository: several can share it
+			}
+			if i := slices.IndexFunc(asked, func(x SisterOffer) bool { return x.Key == o.Key }); i >= 0 {
 				asked[i] = o
 			} else {
 				asked = append(asked, o)
@@ -317,8 +323,17 @@ func (a *App) sisterOffers(t store.Task, steps []StepView, agents []settings.Age
 	sis := a.sisters(t.ID)
 	all, _ := a.db.Tasks()
 	for _, o := range asked {
-		o.Project, _ = a.projectFor(o.Repo)
-		if o.Project == t.Project || slices.ContainsFunc(sis, func(x store.Task) bool { return o.Project != "" && x.Project == o.Project }) {
+		if o.Project != "" && o.Project == t.Project {
+			if o.Key == o.Repo { // an entry that gives no title
+				continue
+			}
+			if slices.ContainsFunc(append(sis, t), func(x store.Task) bool { return a.sisterInfo(x.ID).Key == o.Key }) {
+				continue // its follow-up task exists
+			}
+			out = append(out, o)
+			continue
+		}
+		if slices.ContainsFunc(sis, func(x store.Task) bool { return o.Project != "" && x.Project == o.Project }) {
 			continue // the group already has it
 		}
 		if t.Issue != "" && slices.ContainsFunc(all, func(x store.Task) bool { return o.Project != "" && x.Project == o.Project && x.Issue == t.Issue }) {
@@ -329,10 +344,52 @@ func (a *App) sisterOffers(t store.Task, steps []StepView, agents []settings.Age
 	return out
 }
 
-// CreateSister creates the sister task for a repository the task's plan
-// needs: same issue (still the original repository's), same branch name, a
-// description saying which part it handles, then runs its Plan.
-func (a *App) CreateSister(taskID, repo string) (TaskView, error) {
+// sameRepo says whether an offer is a follow-up in the task's own repository.
+func sameRepo(o SisterOffer) bool { return o.Key != o.Repo }
+
+// offerTitle names a follow-up task: the bold lead of an offer's description
+// ("**PR 2 of #1: ….** Start once…"), else its first line.
+func offerTitle(scope string) string {
+	line := firstLine(scope)
+	if rest, ok := strings.CutPrefix(line, "**"); ok {
+		if lead, _, ok := strings.Cut(rest, "**"); ok {
+			line = lead
+		}
+	}
+	return strings.TrimRight(strings.Trim(line, "*_ "), ". ")
+}
+
+// sisterInfo is what jockey keeps of a sister task it created.
+type sisterInfo struct {
+	Key  string `json:"key"`  // the offer it answered, when a follow-up in the task's own repository
+	Part string `json:"part"` // what its part does, in a line
+}
+
+func sisterInfoKey(taskID string) string { return "sisterinfo:" + taskID }
+
+func (a *App) sisterInfo(taskID string) (i sisterInfo) {
+	v, _ := a.db.Get(sisterInfoKey(taskID))
+	_ = json.Unmarshal([]byte(v), &i)
+	return i
+}
+
+var prNumber = regexp.MustCompile(`(?i)\bPR\s*#?(\d+)`)
+
+// followUpSuffix names a follow-up task in its slug and branch: pr2 for
+// "PR 2 of #123: …", else the first words of the title.
+func followUpSuffix(title string) string {
+	if m := prNumber.FindStringSubmatch(title); m != nil {
+		return "pr" + m[1]
+	}
+	return strings.TrimPrefix(LocalSlug(title), "local-")
+}
+
+// CreateSister creates the sister task for an offer of the task's plan, by
+// its Key (the repository, in general): same issue (still the original
+// repository's), same branch name, a description saying which part it
+// handles, then runs its Plan. A follow-up in the task's own repository gets
+// a branch and a slug of its own, since the first task keeps its own.
+func (a *App) CreateSister(taskID, key string) (TaskView, error) {
 	t, err := a.db.Task(taskID)
 	if err != nil {
 		return TaskView{}, err
@@ -341,11 +398,12 @@ func (a *App) CreateSister(taskID, repo string) (TaskView, error) {
 	if err != nil {
 		return TaskView{}, err
 	}
-	i := slices.IndexFunc(v.Next.Sisters, func(o SisterOffer) bool { return o.Repo == repo })
+	i := slices.IndexFunc(v.Next.Sisters, func(o SisterOffer) bool { return o.Key == key })
 	if i < 0 {
-		return TaskView{}, fmt.Errorf("no step asks for a sister task in %s", repo)
+		return TaskView{}, fmt.Errorf("no step asks for a sister task in %s", key)
 	}
 	o := v.Next.Sisters[i]
+	repo := o.Repo
 	if o.Project == "" {
 		return TaskView{}, fmt.Errorf("add %s in Settings > Projects first", repo)
 	}
@@ -357,11 +415,32 @@ func (a *App) CreateSister(taskID, repo string) (TaskView, error) {
 	desc := fmt.Sprintf("Sister task of %s task %s (%s). Handle only the %s part: %s\n\n"+
 		"The %s part is described in %s (its run folder %s holds the plan and every step). Read them, and keep what both repositories share (APIs, messages, field names) consistent with it.",
 		p.Name, ref, t.Title, repo, o.Scope, p.Name, o.From, a.runDir(p, t))
-	sv, err := a.createTask(o.Project, t.Issue, a.issueRepo(t), desc, branchName(t), false, nil)
+	branch, slug, title := branchName(t), "", ""
+	if sameRepo(o) {
+		title = offerTitle(o.Scope)
+		suffix := followUpSuffix(title)
+		branch, slug = branchName(t)+"-"+suffix, t.Slug+"-"+suffix
+		desc = fmt.Sprintf("Follow-up of %s task %s (%s), in the same repository, on its own branch: %s\n\n"+
+			"It follows the first task, described in %s (its run folder %s holds the plan and every step). Read them first: the work of that task is what this one builds on.",
+			p.Name, ref, t.Title, o.Scope, o.From, a.runDir(p, t))
+	}
+	sv, err := a.createTask(o.Project, t.Issue, a.issueRepo(t), desc, branch, slug, false, nil)
 	if err != nil {
 		return TaskView{}, err
 	}
-	if err := a.updateTask(sv.ID, func(x *store.Task) error { x.Sister = true; return nil }); err != nil {
+	if sameRepo(o) {
+		info, _ := json.Marshal(sisterInfo{Key: o.Key, Part: title})
+		if err := a.db.Set(sisterInfoKey(sv.ID), string(info)); err != nil {
+			return sv, err
+		}
+	}
+	if err := a.updateTask(sv.ID, func(x *store.Task) error {
+		x.Sister = true
+		if title != "" {
+			x.Title = title
+		}
+		return nil
+	}); err != nil {
 		return sv, err
 	}
 	// Linked with every task of the group, not only the one that asked.

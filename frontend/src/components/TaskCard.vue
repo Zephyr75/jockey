@@ -3,7 +3,6 @@
 // In a sister family it also names its project, says what its part of the
 // work does on hover, and the big sister (the task that started the others)
 // has a flag. The Archive of every project names each task's project too.
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { jockey, taskName } from '../lib/state'
 import Icon from './ui/Icon.vue'
 import StatusBadge from './ui/StatusBadge.vue'
@@ -11,28 +10,11 @@ import type { Task } from '../lib/types'
 
 const props = defineProps<{ task: Task; family?: boolean; big?: boolean; project?: boolean }>()
 
-// The status and the PR share a line. When both do not fit, each drops its
-// detail (the step's outcome, the CI result): the dot and the PR icon's colour say it too.
-const row = ref<HTMLElement>()
-const short = ref(false)
+// The status and the PR say only what is not already in their colour: the
+// reference and the step's name, the PR's number and where it is. The step's
+// outcome and the CI result are in the full text of the tooltips.
 const statusFull = () => `${props.task.issue ? '#' + props.task.issue : 'Local'} · ${props.task.status.label}`
-const statusText = () => (short.value ? statusFull().split(' · ').slice(0, 2).join(' · ') : statusFull())
-function fit() {
-  short.value = false
-  void nextTick(() => {
-    const [a, b] = row.value?.children ?? []
-    short.value = !!b && (b as HTMLElement).offsetTop > (a as HTMLElement).offsetTop
-  })
-}
-let width = 0
-const watcher = new ResizeObserver(([e]) => {
-  if (Math.round(e.contentRect.width) === width) return // only a change of width can change the fit
-  width = Math.round(e.contentRect.width)
-  fit()
-})
-onMounted(() => row.value && watcher.observe(row.value))
-onBeforeUnmount(() => watcher.disconnect())
-watch(() => [props.task.status.label, props.task.pr, props.task.prState, props.task.draft, props.task.issue], fit, { flush: 'post' })
+const statusText = () => statusFull().split(' · ').slice(0, 2).join(' · ')
 
 // A merged PR on its way to production: where it is, and the next branch.
 const mergedTitle = (t: Task) => {
@@ -58,10 +40,10 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
       <span class="title">{{ taskName(task) }}</span>
       <span v-if="family || project" class="proj">{{ task.projectName }}</span>
     </span>
-    <span ref="row" class="row wrap">
-      <StatusBadge :kind="task.status.kind" :label="statusText()" :title="short ? statusFull() : undefined" />
+    <span class="row wrap">
+      <StatusBadge :kind="task.status.kind" :label="statusText()" :title="statusFull()" />
       <span v-if="jockey.prBadge(task)" :class="['badge', 'pr', `s-${jockey.prBadge(task)!.kind}`]" :title="prTitle(task)">
-        <Icon :name="prIcon(task)" :size="12" />#{{ task.pr }} · <template v-if="!short">{{ jockey.prBadge(task)!.label }} · </template><span :class="{ up: ['Ready', 'In QA', 'In Prod'].includes(jockey.prBadge(task)!.state) }">{{ jockey.prBadge(task)!.state }}</span>
+        <Icon :name="prIcon(task)" :size="12" />#{{ task.pr }} · <span :class="{ up: ['Ready', 'In QA', 'In Prod'].includes(jockey.prBadge(task)!.state) }">{{ jockey.prBadge(task)!.state }}</span>
       </span>
     </span>
   </button>

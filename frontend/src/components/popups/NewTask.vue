@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // New task (⌘N): a project, then an issue, a description, or both. A picked
 // issue shows in full (description, comments, images) before the task starts.
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, errorText } from '../../lib/api'
 import { jockey } from '../../lib/state'
 import { isMac } from '../../lib/keymap'
@@ -31,10 +31,18 @@ const titleError = ref('')
 const busy = ref(false)
 const error = ref('')
 const issueInput = ref<HTMLInputElement>()
+// The field has the focus from the start, but its list stays shut: the issues
+// load quietly until a click or a key asks for them.
+let quiet = false
 onMounted(() => {
+  quiet = true
   issueInput.value?.focus()
+  quiet = false
   if (pre?.i) void fetchTitle()
 })
+function onFocus() {
+  if (!quiet) openMenu()
+}
 
 // The picked issue in full, as Claude will read it (ISSUE.md).
 const preview = ref<Artifact | null>(null)
@@ -95,21 +103,6 @@ const keys = isMac() ? '⌘⏎' : 'Ctrl+⏎'
 const first = computed(() => jockey.settings?.agents.find((a) => !a.builtin)?.name ?? 'Plan')
 const valid = computed(() => mode.value !== 'none' && !!p.value && !busy.value && branchOk.value)
 
-function onIssue(e: Event) {
-  const el = e.target as HTMLInputElement
-  // An issue URL or owner/name#number pasted here names its repository too.
-  const m = el.value.trim().match(/^(?:(?:https:\/\/github\.com\/)?([\w.-]+\/[\w.-]+)(?:#|\/issues\/))?#?(\d+)\b/)
-  if (m?.[1]) issueRepo.value = m[1] !== issuesRepo.value ? m[1] : ''
-  issue.value = m ? m[2] : el.value.replace(/[^0-9]/g, '')
-  if (!issue.value) issueRepo.value = ''
-  el.value = issue.value
-  issueTitle.value = ''
-  titleError.value = ''
-  pseq++
-  preview.value = null
-  previewError.value = ''
-}
-
 async function fetchTitle() {
   if (!nIssue.value || !issuesRepo.value) return
   if (!preview.value) void loadPreview()
@@ -124,22 +117,22 @@ async function fetchTitle() {
 
 // Where the project's issues live: the common issues repository when it uses it.
 const issuesRepo = computed(() => (p.value?.commonIssues && jockey.settings?.config.issuesRepo) || p.value?.repo || '')
-// Open issues assigned to you; the # field takes any other issue.
-const mine = ref<Issue[] | null>(null)
-const mineError = ref('')
-let mseq = 0
+// The open issues of the project, yours first: the Issue field searches them.
+const openIssues = ref<Issue[] | null>(null)
+const openError = ref('')
+let oseq = 0
 watch(
   project,
   async (id) => {
-    const want = ++mseq
-    mine.value = null
-    mineError.value = ''
+    const want = ++oseq
+    openIssues.value = null
+    openError.value = ''
     if (!issuesRepo.value) return
     try {
-      const is = await api.MyIssues(id)
-      if (want === mseq) mine.value = is
+      const is = await api.OpenIssues(id)
+      if (want === oseq) openIssues.value = is
     } catch (e) {
-      if (want === mseq) (mineError.value = errorText(e)), (mine.value = [])
+      if (want === oseq) (openError.value = errorText(e)), (openIssues.value = [])
     }
   },
   { immediate: true },
@@ -150,28 +143,128 @@ const hasTask = (n: number) => jockey.tasks.some((t) => t.project === project.va
 const shortRepo = (r: string) => r.split('/').pop() ?? r
 // Issues of another repository than the issues repository are labelled with it.
 const otherRepo = (is: Issue) => (is.repo && is.repo !== issuesRepo.value ? is.repo : '')
-const mineItems = computed(() =>
-  (mine.value ?? []).map((is) => ({
-    value: `${is.repo}#${is.number}`,
-    label: `${otherRepo(is) ? shortRepo(is.repo) : ''}#${is.number} ${is.title}${hasTask(is.number) ? ' (has a task)' : ''}`,
-    tag: is.priority,
-    tagClass: priorityClass[is.priority.toLowerCase()] ?? 's-idle',
-    disabled: hasTask(is.number),
-  })),
-)
-const mineTip = computed(() =>
-  mine.value === null ? 'Loading…' : mineError.value ? 'Could not load: ' + mineError.value : mine.value.length ? 'Most urgent first' : 'None assigned to you',
-)
-const mineLabel = computed(() => (mine.value === null ? 'Assigned to you…' : mine.value.length ? `Assigned to you · ${mine.value.length}` : 'None assigned'))
-function pickMine(v: string) {
-  const is = mine.value?.find((x) => `${x.repo}#${x.number}` === v)
-  if (!is) return
+// "3d", "2w": how long ago the issue changed.
+function age(iso?: string) {
+  const t = iso ? Date.parse(iso) : NaN
+  if (isNaN(t)) return ''
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000))
+  if (m < 60) return `${m}m`
+  if (m < 1440) return `${Math.floor(m / 60)}h`
+  const d = Math.floor(m / 1440)
+  return d < 14 ? `${d}d` : d < 60 ? `${Math.floor(d / 7)}w` : `${Math.floor(d / 30)}mo`
+}
+
+// The search field: words match the number, title and labels; a number, an
+// issue URL or owner/name#number can be used as it is.
+const q = ref('')
+const menuOpen = ref(false)
+const hi = ref(0)
+const combo = ref<HTMLElement>()
+const NUMBER = /^(?:(?:https:\/\/github\.com\/)?([\w.-]+\/[\w.-]+)(?:#|\/issues\/))?#?(\d+)\s*$/
+const typed = computed(() => {
+  const m = q.value.trim().match(NUMBER)
+  return m ? { repo: m[1] && m[1] !== issuesRepo.value ? m[1] : '', num: m[2] } : null
+})
+interface Row {
+  key: string
+  issue?: Issue
+  use?: { repo: string; num: string }
+}
+const matches = computed(() => {
+  const t = q.value.trim().toLowerCase().replace(/^#/, '')
+  return (openIssues.value ?? []).filter((is) => !t || `${is.number} ${is.title} ${(is.labels ?? []).join(' ')}`.toLowerCase().includes(t))
+})
+const rows = computed<Row[]>(() => {
+  const r: Row[] = []
+  const t = typed.value
+  if (t && !matches.value.some((is) => String(is.number) === t.num && otherRepo(is) === t.repo)) r.push({ key: 'use', use: t })
+  for (const is of matches.value) r.push({ key: `${is.repo}#${is.number}`, issue: is })
+  return r
+})
+// Group titles in the list, when some of the issues are yours.
+const anyMine = computed(() => rows.value.some((r) => r.issue?.mine))
+function groupOf(i: number) {
+  if (!anyMine.value) return ''
+  const mine = !!rows.value[i].issue?.mine
+  if (!rows.value[i].issue) return ''
+  const prev = rows.value[i - 1]?.issue
+  if (mine && (!prev || !prev.mine) && i === rows.value.findIndex((r) => r.issue?.mine)) return 'Assigned to you'
+  if (!mine && (!prev || prev.mine)) return 'Open issues'
+  return ''
+}
+const disabledRow = (r: Row) => !!r.issue && hasTask(r.issue.number)
+const none = computed(() => (openIssues.value === null ? (issuesRepo.value ? 'Loading…' : 'The project has no GitHub repo') : openError.value ? 'Could not load: ' + openError.value : 'No open issue matches'))
+// The highlighted row starts on the first one that can be picked.
+watch(rows, () => (hi.value = Math.max(0, rows.value.findIndex((r) => !disabledRow(r)))), { immediate: true })
+
+function openMenu() {
+  menuOpen.value = true
+}
+function closeMenu() {
+  menuOpen.value = false
+}
+function resetIssue() {
+  issueTitle.value = ''
+  titleError.value = ''
+  pseq++
+  preview.value = null
+  previewError.value = ''
+}
+function useNumber(repo: string, num: string) {
+  issue.value = num
+  issueRepo.value = repo
+  q.value = ''
+  resetIssue()
+  closeMenu()
+  void fetchTitle()
+}
+function pickRow(r: Row) {
+  if (r.use) return useNumber(r.use.repo, r.use.num)
+  const is = r.issue!
+  if (hasTask(is.number)) return
   issue.value = String(is.number)
   issueRepo.value = otherRepo(is)
+  q.value = ''
+  resetIssue()
   issueTitle.value = is.title
-  titleError.value = ''
+  closeMenu()
   void loadPreview()
 }
+// A number typed and left as it is counts as picked.
+function commitTyped() {
+  if (!issue.value && typed.value) useNumber(typed.value.repo, typed.value.num)
+}
+async function clearIssue() {
+  issue.value = ''
+  issueRepo.value = ''
+  q.value = ''
+  resetIssue()
+  await nextTick()
+  issueInput.value?.focus()
+  openMenu()
+}
+function comboKey(e: KeyboardEvent) {
+  const mod = isMac() ? e.metaKey : e.ctrlKey
+  if (e.key === 'Escape') {
+    // Escape closes an open list and stops there; a closed one lets it reach the dialog.
+    if (!menuOpen.value) return
+    e.stopPropagation()
+    e.preventDefault()
+    closeMenu()
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    if (!menuOpen.value) return openMenu()
+    const n = rows.value.length
+    if (n) hi.value = (hi.value + (e.key === 'ArrowDown' ? 1 : n - 1)) % n
+    void nextTick(() => combo.value?.querySelector('.row.hi')?.scrollIntoView({ block: 'nearest' }))
+  } else if (e.key === 'Enter' && !mod && menuOpen.value && rows.value[hi.value]) {
+    e.preventDefault()
+    pickRow(rows.value[hi.value])
+  } else if (e.key === 'Tab') closeMenu()
+}
+const outside = (e: PointerEvent) => combo.value && !combo.value.contains(e.target as Node) && closeMenu()
+onMounted(() => window.addEventListener('pointerdown', outside, true))
+onBeforeUnmount(() => window.removeEventListener('pointerdown', outside, true))
 
 // Files attached to the task: jockey copies them to the run folder and TASK.md lists them.
 const baseName = (f: string) => f.split(/[\\/]/).pop() ?? f
@@ -195,6 +288,7 @@ async function addProject() {
 function pickProject(id: string) {
   project.value = id
   issueRepo.value = ''
+  q.value = ''
   issueTitle.value = ''
   preview.value = null
   titleError.value = ''
@@ -202,6 +296,7 @@ function pickProject(id: string) {
 }
 
 async function create() {
+  commitTyped()
   if (!valid.value) return
   busy.value = true
   error.value = ''
@@ -231,46 +326,93 @@ function key(e: KeyboardEvent) {
   <button class="scrim dim" aria-label="Cancel new task" @click="jockey.overlay = 'none'"></button>
   <div class="box popup pop pop-small" role="dialog" aria-label="New task" tabindex="-1" @keydown="key">
     <div class="head">
+      <Icon name="plus" :size="16" class="hico" />
+      <span class="title">New task</span>
       <Dropdown class="proj" :items="projectItems" :value="project" placeholder="Pick a project" title="The project to work in" @pick="onProject" />
       <span class="grow"></span>
       <button class="pop-x" aria-label="Close" @click="jockey.overlay = 'none'"><Icon name="close" :size="14" /></button>
     </div>
     <div class="body">
-      <div class="issue-line">
-        <label for="nfissue" class="hash">#</label>
-        <input id="nfissue" ref="issueInput" class="num" :value="issue" placeholder="Issue" inputmode="numeric" autocomplete="off" @input="onIssue" @blur="fetchTitle" :style="{ width: (issue ? issue.length + 0.5 : 5) + 'ch' }" />
-        <span v-if="titleError" class="itext err" :title="titleError">{{ titleError }}</span>
-        <span v-else-if="issueTitle" class="itext" :title="issueTitle">{{ issueTitle }}</span>
-        <span v-else class="itext faint">{{ issuesRepo ? '' : 'the project has no GitHub repo' }}</span>
-        <Dropdown v-if="issuesRepo" class="mine" :items="mineItems" :value="issueRepo ? `${issueRepo}#${nIssue}` : `${issuesRepo}#${nIssue}`" :disabled="!mine?.length" :title="mineTip" @pick="pickMine">
-          <span class="mine-label">{{ mineLabel }}</span><Icon name="chevron" :size="12" />
-        </Dropdown>
-      </div>
-      <div v-if="nIssue && (preview || previewError)" class="issue-view">
-        <button class="iv-head" :aria-expanded="previewOpen" @click="previewOpen = !previewOpen">
-          <Icon :name="previewOpen ? 'chevron' : 'chevron-right'" :size="12" />
-          <span class="iv-meta">{{ previewError ? 'Could not load the issue' : previewMeta }}</span>
-        </button>
-        <div v-if="previewOpen" class="iv-body">
-          <p v-if="previewError" class="err">{{ previewError }}</p>
-          <ArtifactView v-else-if="previewArt" :art="previewArt" task="" :zoom="1" />
+      <div class="sec iss">
+        <label for="nfissue" class="lbl">Issue</label>
+        <div class="issue-line">
+          <span v-if="nIssue" class="picked">
+            <b class="pn">{{ issueRepo ? shortRepo(issueRepo) : '' }}#{{ nIssue }}</b>
+            <span v-if="titleError" class="pt err" :title="titleError">{{ titleError }}</span>
+            <span v-else class="pt" :title="issueTitle">{{ issueTitle }}</span>
+            <button class="px" aria-label="Pick another issue" title="Pick another issue" @click="clearIssue"><Icon name="close" :size="12" /></button>
+          </span>
+          <div v-else ref="combo" class="combo">
+            <input
+              id="nfissue"
+              ref="issueInput"
+              v-model="q"
+              class="input"
+              role="combobox"
+              aria-autocomplete="list"
+              :aria-expanded="menuOpen"
+              :data-own-escape="menuOpen ? '' : undefined"
+              :placeholder="issuesRepo ? 'Search the open issues, or type a number' : 'Issue number (the project has no GitHub repo)'"
+              autocomplete="off"
+              spellcheck="false"
+              @focus="onFocus"
+              @click="openMenu"
+              @input="openMenu"
+              @blur="commitTyped"
+              @keydown="comboKey"
+            />
+            <span v-if="menuOpen" class="menu popup" role="listbox" @mousedown.prevent>
+              <template v-for="(r, i) in rows" :key="r.key">
+                <span v-if="groupOf(i)" class="g">{{ groupOf(i) }}</span>
+                <button v-if="r.use" type="button" class="row" :class="{ hi: i === hi }" role="option" :aria-selected="i === hi" @click="pickRow(r)" @mousemove="hi = i">
+                  <span class="n">{{ r.use.repo ? shortRepo(r.use.repo) : '' }}#{{ r.use.num }}</span>
+                  <span class="t">Use this issue number</span>
+                </button>
+                <button v-else type="button" class="row" :class="{ hi: i === hi }" role="option" :aria-selected="i === hi" :disabled="disabledRow(r)" :title="disabledRow(r) ? 'The project already has a task for this issue' : r.issue!.title" @click="pickRow(r)" @mousemove="hi = i">
+                  <span class="n">{{ otherRepo(r.issue!) ? shortRepo(r.issue!.repo) : '' }}#{{ r.issue!.number }}</span>
+                  <span v-if="r.issue!.priority" :class="['tag', priorityClass[r.issue!.priority.toLowerCase()] ?? 's-idle']">{{ r.issue!.priority }}</span>
+                  <span class="t">{{ r.issue!.title }}</span>
+                  <span v-if="disabledRow(r)" class="lb">has a task</span>
+                  <span v-else-if="r.issue!.labels?.length" class="lb">{{ r.issue!.labels[0] }}</span>
+                  <span class="age">{{ age(r.issue!.updated) }}</span>
+                </button>
+              </template>
+              <span v-if="!rows.length" class="none">{{ none }}</span>
+            </span>
+          </div>
+        </div>
+        <div v-if="nIssue && (preview || previewError)" class="issue-view">
+          <button class="iv-head" :aria-expanded="previewOpen" @click="previewOpen = !previewOpen">
+            <Icon :name="previewOpen ? 'chevron' : 'chevron-right'" :size="12" />
+            <span class="iv-meta">{{ previewError ? 'Could not load the issue' : previewMeta }}</span>
+          </button>
+          <div v-if="previewOpen" class="iv-body">
+            <p v-if="previewError" class="err">{{ previewError }}</p>
+            <ArtifactView v-else-if="previewArt" :art="previewArt" task="" :zoom="1" />
+          </div>
         </div>
       </div>
-      <textarea id="nfdesc" v-model="desc" rows="5" aria-label="Instructions" :placeholder="nIssue ? 'Anything to add on top of the issue? (optional)' : 'What should Claude do?'"></textarea>
-      <div v-if="files.length" class="files">
-        <span v-for="f in files" :key="f" class="file" :title="f">
-          <Icon name="file" :size="12" />{{ baseName(f) }}
-          <button class="fx" :aria-label="`Remove ${baseName(f)}`" @click="files = files.filter((x) => x !== f)"><Icon name="close" :size="11" /></button>
-        </span>
+      <div class="sec grow">
+        <label for="nfdesc" class="lbl">Description</label>
+        <textarea id="nfdesc" v-model="desc" class="area" rows="5" aria-label="Instructions" :placeholder="nIssue ? 'Anything to add on top of the issue? (optional)' : 'What should Claude do?'"></textarea>
+        <div v-if="files.length" class="files">
+          <span v-for="f in files" :key="f" class="file" :title="f">
+            <Icon name="file" :size="12" />{{ baseName(f) }}
+            <button class="fx" :aria-label="`Remove ${baseName(f)}`" @click="files = files.filter((x) => x !== f)"><Icon name="close" :size="11" /></button>
+          </span>
+        </div>
       </div>
-    </div>
-    <div class="details">
-      <button class="btn ghost quiet" title="Attach files" @click="addFiles"><Icon name="plus" :size="13" />Attach files</button>
-      <span class="grow"></span>
-      <label class="branch" :class="{ bad: mode !== 'none' && !branchOk }" :title="`Starts with ${prefix}`">
-        <Icon name="branch" :size="13" />
-        <input id="nfbranch" v-model="branch" aria-label="Branch" autocomplete="off" spellcheck="false" :style="{ width: branch.length + 1 + 'ch' }" />
-      </label>
+      <div class="sec">
+        <label for="nfbranch" class="lbl">Branch</label>
+        <div class="details">
+          <label class="branch" :class="{ bad: mode !== 'none' && !branchOk }" :title="`Starts with ${prefix}`">
+            <Icon name="branch" :size="13" />
+            <input id="nfbranch" v-model="branch" aria-label="Branch" autocomplete="off" spellcheck="false" :style="{ width: branch.length + 1 + 'ch' }" />
+          </label>
+          <span class="grow"></span>
+          <button class="btn ghost quiet" title="Attach files" @click="addFiles"><Icon name="plus" :size="13" />Attach files</button>
+        </div>
+      </div>
     </div>
     <p v-if="mode !== 'none' && !branchOk" class="err line">The branch starts with {{ prefix }}, then names the task: letters, digits, . _ / -</p>
     <p v-if="error" class="err line">{{ error }}</p>
@@ -278,7 +420,7 @@ function key(e: KeyboardEvent) {
       <span class="hint" :class="{ local: mode === 'local' }">{{ hint }}</span>
       <span class="grow"></span>
       <button class="btn ghost" @click="jockey.overlay = 'none'">Cancel</button>
-      <button class="btn primary" :disabled="!valid" :title="keys" @click="create()">Create and run {{ first }}<span class="keys">{{ keys }}</span></button>
+      <button class="btn primary" :disabled="!valid && !typed" :title="keys" @click="create()">Create and run {{ first }}<span class="keys">{{ keys }}</span></button>
     </div>
   </div>
 </template>
@@ -287,17 +429,28 @@ function key(e: KeyboardEvent) {
   .box {
     outline: none;
   }
+  /* One rule, under the title; the sections below are not ruled. */
   .head {
     flex: none;
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 12px 12px 0 14px;
+    gap: 8px;
+    height: 52px;
+    padding: 0 10px 0 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .hico {
+    flex: none;
+  }
+  .title {
+    font-size: var(--fs-16);
+    font-weight: 600;
   }
   .proj :deep(.chip) {
     border-color: transparent;
+    background: var(--surface);
     padding: 0 6px 0 8px;
-    font-weight: 600;
+    font-weight: 500;
   }
   .grow {
     flex: 1;
@@ -306,70 +459,173 @@ function key(e: KeyboardEvent) {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 6px;
     min-height: 0;
-    padding: 12px 22px 10px;
+    padding: 6px 0;
+  }
+  .sec {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 10px 20px;
+  }
+  .sec.grow {
+    flex: 1;
+    min-height: 146px; /* the label and the textarea's 96px: the issue above shrinks first */
+  }
+  /* The issue section gives way to the instructions: a long issue scrolls inside its own box. */
+  .sec.iss {
+    flex: 0 1 auto;
+  }
+  .lbl {
+    flex: none;
+    margin-bottom: 8px;
+    color: var(--muted);
+    font-size: var(--fs-11-5);
+    font-weight: 500;
   }
   .issue-line {
     flex: none;
     display: flex;
     align-items: center;
-    gap: 8px;
     min-width: 0;
-    height: 32px;
+    min-height: 30px;
   }
-  .hash {
-    color: var(--faint);
-    font-family: var(--mono);
-    font-size: var(--fs-15);
+  .combo {
+    position: relative;
+    flex: 1;
+    display: flex;
+    min-width: 0;
   }
-  .num {
+  .combo .input {
+    flex: 1;
+    width: 100%;
+  }
+  .picked {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 30px;
+    padding: 0 4px 0 10px;
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: var(--fs-13);
+  }
+  .pn {
     flex: none;
-    margin-left: -6px;
-    padding: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--text);
+    color: var(--accent);
     font-family: var(--mono);
-    font-size: var(--fs-15);
+    font-weight: 500;
   }
-  .num::placeholder {
-    color: var(--faint);
-    font-family: var(--ui-font);
-  }
-  .itext {
+  .pt {
     flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--fs-14);
-    font-weight: 600;
   }
-  .itext.faint {
-    color: var(--faint);
-    font-weight: 400;
+  .pt.err {
     font-size: var(--fs-12-5);
   }
-  .itext.err {
-    font-weight: 400;
-    font-size: var(--fs-12-5);
-  }
-  .mine :deep(.chip) {
-    border-color: transparent;
+  .px {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
     color: var(--muted);
   }
-  .mine :deep(.chip:hover:not(:disabled)) {
+  .px:hover {
+    background: var(--hover);
     color: var(--text);
   }
-  .mine :deep(.menu) {
-    left: auto;
+  /* The list of issues, in the look of the other dropdown menus. */
+  .menu {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + 4px);
+    left: 0;
     right: 0;
-    width: 460px;
+    max-height: 280px;
+    overflow: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
   }
-  .mine-label {
+  .g {
+    flex: none;
+    padding: 6px 10px 2px;
+    color: var(--faint);
+    font-size: var(--fs-10-5);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .row {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font-size: var(--fs-12-5);
+  }
+  .row.hi:not(:disabled) {
+    background: var(--hover);
+  }
+  .row:disabled {
+    opacity: 0.55;
+  }
+  .row .n {
+    flex: none;
+    min-width: 48px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: var(--fs-12);
+  }
+  .row .t {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .row .tag {
+    flex: none;
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: var(--fs-11);
+    font-weight: 600;
+    line-height: 17px;
+  }
+  .row .lb {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: var(--fs-11);
+  }
+  .row .age {
+    flex: none;
+    width: 26px;
+    color: var(--faint);
+    font-size: var(--fs-11);
+    text-align: right;
+  }
+  .none {
+    padding: 8px 10px;
+    color: var(--muted);
+    font-size: var(--fs-12-5);
   }
   /* The issue takes what it needs; the instructions keep the rest. */
   .issue-view {
@@ -433,14 +689,8 @@ function key(e: KeyboardEvent) {
   textarea {
     flex: 1 1 96px;
     min-height: 96px;
-    padding: 6px 0;
     resize: none;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--text);
     font-size: var(--fs-13);
-    line-height: 1.55;
   }
   textarea::placeholder {
     color: var(--faint);
@@ -450,6 +700,7 @@ function key(e: KeyboardEvent) {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
+    margin-top: 8px;
   }
   .file {
     display: flex;
@@ -479,8 +730,6 @@ function key(e: KeyboardEvent) {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 12px;
-    border-top: 1px solid var(--border);
   }
   .quiet {
     padding: 0 8px;
@@ -533,8 +782,7 @@ function key(e: KeyboardEvent) {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 8px 12px 10px 20px;
-    border-top: 1px solid var(--border);
+    padding: 10px 16px 14px 20px;
   }
   .hint {
     min-width: 0;

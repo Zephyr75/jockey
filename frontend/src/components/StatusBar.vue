@@ -6,21 +6,20 @@ import Icon from './ui/Icon.vue'
 
 const counts = computed(() => {
   const c = { running: 0, waiting: 0, approval: 0 }
-  const projects = new Set<string>()
   for (const t of jockey.tasks) {
     if (t.archived) continue
     const k = t.status.kind === 'failed' ? 'waiting' : t.status.kind // a failure waits for you
     if (k !== 'running' && k !== 'waiting' && k !== 'approval') continue
     c[k]++
-    projects.add(t.project) // the projects of every task the line counts
   }
-  return { ...c, projects: projects.size }
+  return c
 })
 const modelLabel = (m: string) => (m ? m[0].toUpperCase() + m.slice(1) : '')
 const right = computed(() => {
   const t = jockey.selTask
   if (!t) return ''
-  const parts = [t.branch, t.projectName]
+  // The model that runs the step, the project, and the task's reference: the branch is in the title bar.
+  const parts = [t.projectName, t.issue ? '#' + t.issue : 'Local']
   if (jockey.selStep) parts.unshift(modelLabel(jockey.selStep.model))
   return parts.filter(Boolean).join(' · ')
 })
@@ -36,7 +35,6 @@ const tip = (what: string, hidden: boolean, action: string) => `${hidden ? 'Show
       <span v-if="counts.running" class="item"><span class="dot s-running"></span>{{ counts.running }} running</span>
       <span v-if="counts.waiting" class="item"><span class="dot s-waiting"></span>{{ counts.waiting }} input</span>
       <span v-if="counts.approval" class="item"><span class="dot s-approval"></span>{{ counts.approval }} needs approval</span>
-      <span v-if="counts.projects">across {{ counts.projects }} project{{ counts.projects > 1 ? 's' : '' }}</span>
     </button>
     <span class="grow"></span>
     <span>{{ right }}</span>

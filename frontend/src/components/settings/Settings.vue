@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { jockey, type SettingsTab } from '../../lib/state'
 import Toasts from '../Toasts.vue'
+import Icon from '../ui/Icon.vue'
 import General from './General.vue'
 import Agents from './Agents.vue'
 import ContextPane from './Context.vue'
@@ -25,7 +26,7 @@ const short = computed(() => dir.value.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/,
     <button v-for="[id, label] in nav" :key="id" class="item" :class="{ on: jockey.settingsTab === id }" @click="jockey.settingsTab = id">{{ label }}</button>
     <span class="grow"></span>
     <span v-if="file" class="path" :title="`${dir}/${file}`">{{ short }}/{{ file }}</span>
-    <button class="back" @click="jockey.view = 'board'">Back to board</button>
+    <button class="back" @click="jockey.view = 'board'"><Icon name="arrow-left" :size="14" />Back to board</button>
   </aside>
 
   <section>
@@ -89,16 +90,19 @@ const short = computed(() => dir.value.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/,
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 8px;
     margin: 0 4px 4px;
-    height: 26px;
-    border-radius: 6px;
-    border: 1px solid transparent; /* Zed: ghost buttons, a fill on hover */
-    background: transparent;
-    color: var(--text);
+    height: 34px;
+    border-radius: 8px;
+    border: 0;
+    /* the way out of Settings: white on the button blue, so it is easy to find */
+    background: var(--button);
+    color: var(--button-text);
+    font-size: var(--fs-13);
+    font-weight: 500;
   }
   .back:hover {
-    background: var(--hover);
+    filter: brightness(1.12);
   }
   section {
     position: relative;
@@ -109,6 +113,7 @@ const short = computed(() => dir.value.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/,
   }
   .col {
     max-width: 980px;
+    margin: 0 auto; /* centered in the space beside the navigation, which stays at the left edge */
     display: flex;
     flex-direction: column;
     gap: 24px;

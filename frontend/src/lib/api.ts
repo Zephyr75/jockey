@@ -11,9 +11,10 @@ export interface Api {
   ListTasks(): Promise<Task[]>
   IssueTitle(project: string, issue: string): Promise<string>
   MyIssues(project: string): Promise<Issue[]>
+  OpenIssues(project: string): Promise<Issue[]>
   IssuePreview(project: string, issue: string): Promise<Artifact>
   GetTaskIssue(task: string): Promise<TaskIssue>
-  CreateSister(task: string, repo: string): Promise<Task>
+  CreateSister(task: string, key: string): Promise<Task>
   CreateTask(project: string, issue: string, description: string, branch: string, runPlan: boolean, files: string[]): Promise<Task>
   StartStep(task: string, agent: string, guidance: string, n: number): Promise<Step>
   AllowOnce(step: string): Promise<void>

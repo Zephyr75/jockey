@@ -83,8 +83,9 @@ function fb(id: string, author: string, path: string, line: number, body: string
 const T: MockTask[] = [
   { id: 'core:4356', project: 'core', issue: '4356', slug: '4356', title: 'Retry BLE unlock on flaky connections', description: '',
     offers: [
-      { repo: 'okai-tcp-server', project: '', scope: 'Echo the retry attempt in the unlock ack, so the backend can tell retries apart.', part: 'echoes the attempt in the unlock ack' },
-      { repo: 'infra', project: 'infra', scope: 'Raise the BLE gateway timeout to cover three retries.', part: 'raises the gateway timeout for the retries' },
+      { repo: 'okai-tcp-server', key: 'okai-tcp-server', project: '', scope: 'Echo the retry attempt in the unlock ack, so the backend can tell retries apart.', part: 'echoes the attempt in the unlock ack' },
+      { repo: 'infra', key: 'infra', project: 'infra', scope: 'Raise the BLE gateway timeout to cover three retries.', part: 'raises the gateway timeout for the retries' },
+      { repo: 'core', key: 'core: PR 2 of #4356: show the retry count in the app', project: 'core', scope: '**PR 2 of #4356: show the retry count in the app.**', part: 'PR 2 of #4356: show the retry count in the app' },
     ],
     fx: { goal: 'Unlock requests fail on scooters with older BLE firmware when the first connection attempt drops. Add bounded retries with backoff before surfacing an error to the rider.',
       files: ['internal/unlock/ble.go', 'internal/unlock/retry.go', 'internal/unlock/ble_test.go'], grep: 'UnlockVehicle', test: 'go test ./internal/unlock/...', testOut: 'ok   pony-core/internal/unlock   1.84s',
@@ -239,6 +240,7 @@ function derive(t: MockTask): Task {
     const live = steps.find((s) => s.state === 'approval' || s.state === 'running' || (s.paused && s.state !== 'done' && s.state !== 'failed'))
     if (live) status = live.state === 'running' && !live.paused ? of('running', 'Running', live) : of(live.state === 'approval' ? 'approval' : 'waiting', 'Waiting', live)
     else if (last.state === 'idle') status = of('waiting', 'Waiting', last)
+    else if (t.prState === 'merged' || t.prState === 'closed') status = st('done', `PR ${t.prState}`, t.prState)
     else if (last.state === 'failed' || unsuccessful(last)) status = of('failed', 'Failure', last)
     else status = last.external ? of('done', 'Success', last) : of('waiting', 'Next', last)
   }
@@ -246,7 +248,7 @@ function derive(t: MockTask): Task {
   const count = (id: string) => Math.max(0, ...steps.filter((s) => s.agent === id).map((s) => s.n))
   const opt = (a: Agent, n: number, prefix = '') => ({ agent: a.id, n, label: prefix + displayName(a, n) })
   if (t.archived) {
-    next.text = (t.pr ? `Archived ${day} when PR #${t.pr} was ${t.prState}.` : `Archived ${day}.`) + (t.removed ? ' The worktree and branch were removed.' : ' The worktree is kept until you delete the task.')
+    next.text = (t.pr ? `Archived ${day}. PR #${t.pr} was ${t.prState}.` : `Archived ${day}.`) + (t.removed ? ' The worktree and branch were removed.' : ' The worktree is kept until you delete the task.')
   } else if (!last) next.options.push(opt(agents[0], 1))
   else {
     const la = agent(last.agent)
@@ -261,8 +263,9 @@ function derive(t: MockTask): Task {
     const pushFix = pushFixA ? opt(pushFixA, count(pushFixA.id) + 1) : undefined
     if (appr) next.text = 'Claude Code wants to run a command. Answer in the terminal.'
     else if (run?.external) { next.text = `Waiting for Copilot's review and the CI checks of PR #${t.pr} (checked every minute). Start a fix any time, or mark the step done in the step list to stop waiting.`; if (pushFix) next.options.push(pushFix) }
+    else if (t.prState === 'merged' || t.prState === 'closed') next.text = `PR #${t.pr} was ${t.prState}. Archive the task when you are done.`
     else if (last.external) {
-      next.text = unsuccessful(last) ? `PR #${t.pr} needs fixes: ${last.artifact} lists Copilot's comments and the failing CI checks.` : `Copilot found nothing to fix and CI passed on PR #${t.pr}. The task moves to Archive when the PR is merged or closed.`
+      next.text = unsuccessful(last) ? `PR #${t.pr} needs fixes: ${last.artifact} lists Copilot's comments and the failing CI checks.` : `Copilot found nothing to fix and CI passed on PR #${t.pr}. The PR is waiting to be merged.`
       if (pushFix) { next.text += ` Start ${pushFix.label} for fixes (Copilot comments, failing CI), then push again.`; next.options.push(pushFix) }
     }
     else if (run) next.text = `${run.name} is running. ` + (autoNext && run.id === last.id ? `${displayName(autoNext, count(autoNext.id) + 1)} starts automatically if it succeeds.` : 'You will be asked for the next step when it finishes.')
@@ -273,7 +276,7 @@ function derive(t: MockTask): Task {
       const again = opt(la, count(la.id) + 1)
       next.options = !fix ? [again] : afterOf(la.trigger) ? [fix, again] : [again, fix]
     } else if (la.id === 'push') {
-      next.text = `PR #${t.pr} is open. The task moves to Archive when the PR is merged or closed.`
+      next.text = `PR #${t.pr} is open. The PR is waiting to be merged.`
       if (fix) { next.text += ` If Copilot or the CI checks ask for changes, start ${fix.label}, then push again.`; next.options.push(fix) }
     } else {
       const nextA = agents.slice(idx + 1).find((a) => !a.trigger.startsWith('after:'))
@@ -434,6 +437,27 @@ export const api: Api = {
   MyIssues: (p) => (projects.find((x) => x.id === p)?.repo ? ok([
     { number: 1190, title: ISSUE_TITLES['1190'], repo: 'pony-org/pony-core', priority: 'Urgent' }, { number: 4356, title: ISSUE_TITLES['4356'], repo: 'pony-org/pony-core', priority: 'High' }, { number: 4388, title: 'Export ride receipts as PDF', repo: 'pony-org/rider-app', priority: '' },
   ]) : Promise.reject('the project has no GitHub repo')),
+  OpenIssues: (p) => {
+    const repo = projects.find((x) => x.id === p)?.repo
+    if (!repo) return Promise.reject('the project has no GitHub repo')
+    const ago = (d: number) => new Date(Date.now() - d * 86400000).toISOString()
+    const is = (n: number, title: string, labels: string[], d: number, mine = false, priority = '', r = repo) => ({ number: n, title, repo: r, priority, labels, updated: ago(d), mine })
+    const all: Record<string, ReturnType<typeof is>[]> = {
+      core: [
+        is(1190, ISSUE_TITLES['1190'], ['bug', 'battery'], 1, true, 'Urgent'),
+        is(4356, ISSUE_TITLES['4356'], ['bug', 'ble'], 2, true, 'High'),
+        is(4402, 'Handle expired promo codes at checkout', ['billing'], 3),
+        is(4411, 'Fleet heatmap tiles are blank in Safari', ['bug'], 5),
+        is(4418, 'Add retry metrics to the unlock dashboard', ['observability'], 8),
+        is(4423, 'Rename the zones table to regions', ['chore'], 9),
+        is(4430, 'Support CSV export in the trips report', ['feature'], 15),
+        is(4388, 'Export ride receipts as PDF', ['feature'], 20, false, '', 'pony-org/rider-app'),
+      ],
+      rider: [is(1190, 'Unlock sheet jumps on small phones', ['bug'], 1, true), is(1196, 'Dark mode for the ride summary', ['feature'], 4), is(1203, 'Crash when the camera permission is denied', ['bug'], 6)],
+      infra: [is(220, 'Alert when the ingestion lag exceeds 5 minutes', ['ops'], 2, true), is(226, 'Move the node pool to spot instances', ['chore'], 8)],
+    }
+    return ok(all[p] ?? [])
+  },
   IssuePreview: (_p, issue) => (ISSUE_TITLES[issue] ? ok({ path: '', file: 'ISSUE.md', exists: true, front: [{ k: 'author', v: 'octocat' }, { k: 'created', v: '2026-11-03' }], body: `# ${ISSUE_TITLES[issue]}\n\nThe issue's description.\n\n## Comments\n\n### octocat · 2026-11-04 10:12\n\nA comment.\n` }) : Promise.reject('issue not found')),
   GetTaskIssue: (id) => {
     const t = find(id)

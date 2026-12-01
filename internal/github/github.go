@@ -164,6 +164,10 @@ type Issue struct {
 	Title    string `json:"title"`
 	Repo     string `json:"repo"`     // owner/name holding it
 	Priority string `json:"priority"` // the "Priority" issue field (Urgent, High, …), "" when unset
+	// Set by OpenIssues only:
+	Labels  []string `json:"labels"`  // the label names
+	Updated string   `json:"updated"` // when it last changed (RFC 3339)
+	Mine    bool     `json:"mine"`    // assigned to the gh user
 }
 
 var priorityRank = map[string]int{"urgent": 0, "high": 1, "medium": 2, "low": 3}
@@ -217,6 +221,86 @@ func (g GH) MyIssues(ctx context.Context, repo string) ([]Issue, error) {
 		return len(priorityRank) + 1
 	}
 	sort.SliceStable(is, func(a, b int) bool {
+		if ra, rb := rank(is[a].Priority), rank(is[b].Priority); ra != rb {
+			return ra < rb
+		}
+		return is[a].Number > is[b].Number
+	})
+	return is, nil
+}
+
+// OpenIssues lists the open issues of repo for the New task search: the ones
+// assigned to the gh user first, then the others, each group most urgent
+// first, then newest. At most 100 issues, like MyIssues.
+func (g GH) OpenIssues(ctx context.Context, repo string) ([]Issue, error) {
+	login, err := g.run(ctx, "", "api", "user", "-q", ".login")
+	if err != nil {
+		return nil, err
+	}
+	out, err := g.run(ctx, "", "api", fmt.Sprintf("repos/%s/issues?state=open&sort=updated&per_page=100", repo))
+	if err != nil {
+		return nil, err
+	}
+	return parseOpenIssues(out, repo, login)
+}
+
+// parseOpenIssues turns the issues endpoint's answer into the picker's list.
+func parseOpenIssues(out, repo, login string) ([]Issue, error) {
+	var raw []struct {
+		Number      int
+		Title       string
+		UpdatedAt   string    `json:"updated_at"`
+		PullRequest *struct{} `json:"pull_request"`
+		Labels      []struct {
+			Name string `json:"name"`
+		} `json:"labels"`
+		Assignees []struct {
+			Login string `json:"login"`
+		} `json:"assignees"`
+		Fields []struct {
+			Name   string `json:"issue_field_name"`
+			Option *struct {
+				Name string `json:"name"`
+			} `json:"single_select_option"`
+		} `json:"issue_field_values"`
+	}
+	if err := json.Unmarshal([]byte(out), &raw); err != nil {
+		return nil, err
+	}
+	is := []Issue{}
+	for _, r := range raw {
+		if r.PullRequest != nil { // the issues endpoint lists PRs too
+			continue
+		}
+		i := Issue{Number: r.Number, Title: r.Title, Repo: repo, Labels: []string{}, Updated: r.UpdatedAt}
+		for _, l := range r.Labels {
+			i.Labels = append(i.Labels, l.Name)
+		}
+		for _, a := range r.Assignees {
+			if strings.EqualFold(a.Login, login) {
+				i.Mine = true
+			}
+		}
+		for _, f := range r.Fields {
+			if strings.EqualFold(f.Name, "priority") && f.Option != nil {
+				i.Priority = f.Option.Name
+			}
+		}
+		is = append(is, i)
+	}
+	rank := func(p string) int {
+		if r, ok := priorityRank[strings.ToLower(p)]; ok {
+			return r
+		}
+		if p != "" {
+			return len(priorityRank)
+		}
+		return len(priorityRank) + 1
+	}
+	sort.SliceStable(is, func(a, b int) bool {
+		if is[a].Mine != is[b].Mine {
+			return is[a].Mine
+		}
 		if ra, rb := rank(is[a].Priority), rank(is[b].Priority); ra != rb {
 			return ra < rb
 		}

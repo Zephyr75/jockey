@@ -5,7 +5,9 @@
 import { ref } from 'vue'
 import { jockey, PANELS, type PanelSide } from '../../lib/state'
 
-const props = defineProps<{ side: PanelSide; width?: number; min?: number; max?: number; def?: number; label?: string }>()
+// `rule` draws it as a 1px rule that is always visible and turns accent on
+// hover and while dragging, as Zed's pane splitters (the pop-ups' side bars).
+const props = defineProps<{ side: PanelSide; width?: number; min?: number; max?: number; def?: number; label?: string; rule?: boolean }>()
 const emit = defineEmits<{ resize: [width: number] }>()
 const dragging = ref(false)
 
@@ -54,7 +56,7 @@ function key(e: KeyboardEvent) {
 <template>
   <div
     class="splitter"
-    :class="[side, { dragging }]"
+    :class="[side, { dragging, rule }]"
     role="separator"
     aria-orientation="vertical"
     :aria-label="label ?? (side === 'left' ? 'Resize the tasks panel' : 'Resize the steps panel')"
@@ -102,5 +104,14 @@ function key(e: KeyboardEvent) {
 }
 .splitter:focus-visible {
   outline: none;
+}
+.splitter.rule::after {
+  background: var(--border);
+}
+.splitter.rule:hover::after,
+.splitter.rule:focus-visible::after,
+.splitter.rule.dragging::after {
+  background: var(--accent);
+  box-shadow: 0 0 0 0.5px var(--accent);
 }
 </style>

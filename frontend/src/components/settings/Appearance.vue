@@ -24,7 +24,7 @@ function note(t: ThemeDef) {
 const chosen = (t: ThemeDef, m: ThemeMode) => jockey.themeName === t.id && jockey.themeMode === m
 
 const views = [
-  { id: 'terminal', name: 'Terminal' },
+  { id: 'terminal', name: 'Shell' },
   { id: 'chat', name: 'Chat' },
 ] as const
 

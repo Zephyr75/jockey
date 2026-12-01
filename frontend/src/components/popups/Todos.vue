@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import { jockey, taskName } from '../../lib/state'
 import type { Task, Todo } from '../../lib/types'
 import Icon from '../ui/Icon.vue'
+import Dropdown from '../ui/Dropdown.vue'
 import TaskRef from '../ui/TaskRef.vue'
 import TodoList from '../TodoList.vue'
 
@@ -20,6 +21,12 @@ const tasks = computed(() =>
 const openActive = computed(() => open(jockey.todos) + jockey.tasks.reduce((n, t) => n + (t.archived ? 0 : open(t.todos)), 0))
 const openArchived = computed(() => jockey.tasks.reduce((n, t) => n + (t.archived ? open(t.todos) : 0), 0))
 
+// Active / Archived is a dropdown in the header (it replaced the two tabs).
+const scopeItems = computed(() => [
+  { value: 'active', label: `Active tasks · ${openActive.value}`, title: `${openActive.value} open todo${openActive.value === 1 ? '' : 's'} in the open tasks` },
+  { value: 'archived', label: `Archived tasks · ${openArchived.value}`, title: `${openArchived.value} open todo${openArchived.value === 1 ? '' : 's'} in the archived tasks` },
+])
+
 function go(t: Task) {
   jockey.overlay = 'none'
   jockey.left = t.archived ? 'archive' : 'tasks'
@@ -33,12 +40,9 @@ function go(t: Task) {
     <div class="head pop-head">
       <Icon name="todo" :size="15" />
       <span class="title">Todos</span>
-      <div class="tabs" role="tablist">
-        <button role="tab" :aria-selected="tab === 'active'" :class="{ on: tab === 'active' }" @click="tab = 'active'">Tasks <span class="count">{{ openActive }}</span></button>
-        <button role="tab" :aria-selected="tab === 'archived'" :class="{ on: tab === 'archived' }" @click="tab = 'archived'">Archived <span class="count">{{ openArchived }}</span></button>
-      </div>
+      <Dropdown class="scope" :items="scopeItems" :value="tab" label="Which tasks" @pick="(v) => (tab = v as 'active' | 'archived')" />
       <span class="grow"></span>
-      <label class="hide small"><input v-model="jockey.hideDone" type="checkbox" />Hide done</label>
+      <label class="hide small" :class="{ on: jockey.hideDone }"><input v-model="jockey.hideDone" type="checkbox" />Hide done</label>
       <button class="pop-x" aria-label="Close" @click="jockey.overlay = 'none'"><Icon name="close" :size="14" /></button>
     </div>
     <div class="body">
@@ -69,52 +73,48 @@ function go(t: Task) {
 .small {
   font-size: var(--fs-12);
 }
-/* text tabs in the header: the open one has an accent line on the header's border */
-.tabs {
-  display: flex;
-  align-self: stretch;
-  gap: 4px;
-  margin-left: 12px;
+.head {
+  height: 52px;
+  padding: 0 10px 0 20px;
+  gap: 10px;
 }
-.tabs > button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
+.head .title {
+  font-size: var(--fs-16);
+}
+/* the scope dropdown is a filled chip, like the other header chips */
+.scope :deep(.chip) {
+  height: 26px;
   border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--fs-13);
+  border-radius: 7px;
+  background: var(--surface);
 }
-.tabs > button:hover {
-  color: var(--text);
-}
-.tabs > button.on {
-  border-bottom-color: var(--text);
-  color: var(--text);
-  font-weight: 500;
-}
-.count {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
+.scope :deep(.chip:hover:not(:disabled)),
+.scope :deep(.chip.on) {
   background: var(--hover);
-  color: var(--muted);
-  font-size: var(--fs-12);
-  line-height: 18px;
-  text-align: center;
 }
 .none {
   margin: 0;
   padding: 0 8px;
 }
+/* Hide done: a round chip, filled blue while on */
 .hide {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  height: 24px;
+  padding: 0 10px 0 8px;
+  border-radius: 12px;
   color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hide:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.hide.on {
+  background: var(--sel);
+  color: var(--text);
 }
 .body {
   flex: 1;
@@ -122,8 +122,8 @@ function go(t: Task) {
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 14px 12px 20px;
+  gap: 14px;
+  padding: 10px 14px 16px;
 }
 .task {
   display: flex;

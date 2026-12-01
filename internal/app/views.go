@@ -251,8 +251,10 @@ func (a *App) viewOf(t store.Task, light bool) (TaskView, error) {
 			parts, plans, sig = a.parts(t, sis)
 		}
 		group := append([]store.Task{t}, sis...)
-		missing := slices.ContainsFunc(v.Next.Sisters, func(o SisterOffer) bool { return parts[strings.ToLower(o.Repo)] == "" }) ||
-			slices.ContainsFunc(group, func(x store.Task) bool { return partOf(parts, a.projectOf(x), "") == "" })
+		missing := slices.ContainsFunc(v.Next.Sisters, func(o SisterOffer) bool { return !sameRepo(o) && parts[strings.ToLower(o.Repo)] == "" }) ||
+			slices.ContainsFunc(group, func(x store.Task) bool {
+				return a.sisterInfo(x.ID).Part == "" && partOf(parts, a.projectOf(x), "") == ""
+			})
 		if missing && !light { // plans written before "Parts overview"
 			for repo, line := range a.summarised(group, v.Next.Sisters, plans, sig) {
 				if parts[repo] == "" {
@@ -260,14 +262,19 @@ func (a *App) viewOf(t store.Task, light bool) (TaskView, error) {
 				}
 			}
 		}
-		v.Part = partOf(parts, a.projectOf(t), t.Title)
+		partIn := func(x store.Task) string { // a follow-up in the repository of another task says its own
+			if part := a.sisterInfo(x.ID).Part; part != "" {
+				return part
+			}
+			return partOf(parts, a.projectOf(x), x.Title)
+		}
+		v.Part = partIn(t)
 		for _, x := range sis {
-			p := a.projectOf(x)
-			v.Sisters = append(v.Sisters, SisterRef{ID: x.ID, Project: p.Name, Part: partOf(parts, p, x.Title)})
+			v.Sisters = append(v.Sisters, SisterRef{ID: x.ID, Project: a.projectOf(x).Name, Part: partIn(x)})
 		}
 		for i, o := range v.Next.Sisters {
-			if v.Next.Sisters[i].Part = parts[strings.ToLower(o.Repo)]; v.Next.Sisters[i].Part == "" {
-				v.Next.Sisters[i].Part = firstLine(o.Scope)
+			if v.Next.Sisters[i].Part = parts[strings.ToLower(o.Repo)]; sameRepo(o) || v.Next.Sisters[i].Part == "" {
+				v.Next.Sisters[i].Part = offerTitle(o.Scope)
 			}
 		}
 	}
@@ -383,6 +390,8 @@ func statusOf(t store.Task, steps []StepView) Status {
 	}
 	last := steps[len(steps)-1]
 	switch {
+	case t.PRState == "merged" || t.PRState == "closed":
+		return Status{"done", "PR " + t.PRState, t.PRState} // the PR ended: the task waits for the user to archive it
 	case last.State == store.Idle:
 		return st("waiting", "Waiting", last)
 	case last.State == store.Failed || last.Unsuccessful():
@@ -440,7 +449,7 @@ func nextOf(t store.Task, steps []StepView, agents []settings.Agent) Next {
 	if t.Archived {
 		day := t.ArchivedAt.Format("Jan 2")
 		if t.PRNumber > 0 && t.PRState != "open" && t.PRState != "" {
-			nx.Text = fmt.Sprintf("Archived %s when PR #%d was %s.", day, t.PRNumber, t.PRState)
+			nx.Text = fmt.Sprintf("Archived %s. PR #%d was %s.", day, t.PRNumber, t.PRState)
 		} else {
 			nx.Text = "Archived " + day + "."
 		}
@@ -527,11 +536,15 @@ func nextOf(t store.Task, steps []StepView, agents []settings.Agent) Next {
 		return nx
 	}
 	// The last step finished.
+	if t.PRState == "merged" || t.PRState == "closed" {
+		nx.Text = fmt.Sprintf("PR #%d was %s. Archive the task when you are done.", t.PRNumber, t.PRState)
+		return nx
+	}
 	if last.External {
 		ids := successIDs(cop)
 		switch {
 		case last.Unsuccessful():
-			nx.Text = fmt.Sprintf("PR #%d needs fixes: the PR tab lists Copilot's comments and the failing CI checks.", t.PRNumber)
+			nx.Text = fmt.Sprintf("PR #%d needs fixes: the PR view lists Copilot's comments and the failing CI checks.", t.PRNumber)
 			ids = failureIDs(cop)
 		case last.Verdict == skipped:
 			nx.Text = fmt.Sprintf("Jockey stopped waiting for Copilot on PR #%d.", t.PRNumber)

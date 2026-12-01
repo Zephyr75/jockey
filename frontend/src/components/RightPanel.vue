@@ -458,6 +458,10 @@ async function archive() {
   .act:hover {
     background: var(--hover);
   }
+  /* on the selected step's blue, a grey fill looks off: a deeper blue instead */
+  .row.on .act:hover {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
   .act.danger {
     border-color: var(--approval-dot);
     background: color-mix(in srgb, var(--approval-dot) 14%, var(--panel));

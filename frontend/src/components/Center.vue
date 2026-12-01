@@ -20,7 +20,9 @@ const tabs = computed(() =>
     const steps = t?.steps ?? []
     const kind = steps.some((s) => s.state === 'approval') ? 'approval' : steps.some((s) => s.state === 'running' || s.state === 'idle') ? 'live' : 'off'
     const step = tb.step === taskStepId(tb.task) ? 'Task' : (steps.find((x) => x.id === tb.step)?.name ?? '')
-    return { i, id: tb.task, kind, label: `${t?.issue ? '#' + t.issue : 'LOCAL'} · ${step}`, tip: t ? taskName(t) : '', project: t?.projectName ?? '', on: i === jockey.active && !!jockey.activeTab }
+    // The task's name; its repository too when it has sisters (the same work in other repositories).
+    const ref = t?.issue ? '#' + t.issue : 'LOCAL'
+    return { i, id: tb.task, kind, label: t ? taskName(t) : '', tip: `${t ? taskName(t) : ''} · ${ref} · ${step}`, project: t?.sisters.length ? t.projectName : '', on: i === jockey.active && !!jockey.activeTab }
   }),
 )
 // The bar scrolls to the open tab when the tabs overflow it.
@@ -74,10 +76,10 @@ const prChip = computed(() => {
       <div v-for="tb in tabs" :key="tb.id" class="tab" :class="{ on: tb.on }">
         <button class="open" role="tab" :aria-selected="tb.on" :title="tb.tip" @click="jockey.focusTab(tb.i)">
           <span :class="['dot', `k-${tb.kind}`]"></span>
-          <span>{{ tb.label }}</span>
+          <span class="lbl">{{ tb.label }}</span>
           <span class="proj">{{ tb.project }}</span>
         </button>
-        <button class="x" aria-label="Close tab" @click="jockey.closeTab(tb.i)"><Icon name="close" :size="14" /></button>
+        <button class="x" aria-label="Close tab" @click="jockey.closeTab(tb.i)"><Icon name="close" :size="16" /></button>
       </div>
       <span class="grow"></span>
     </div>
@@ -110,8 +112,8 @@ const prChip = computed(() => {
         <span v-if="chip" :class="['chip', 'badge', 'only', chip.cls]" :title="chip.text" :aria-label="chip.text"><span class="dot"></span></span>
         <span v-if="jockey.chatTitles[step.id]" class="small ttl" :title="jockey.chatTitles[step.id]">{{ jockey.chatTitles[step.id] }}</span>
         <span v-else class="muted small ttl">{{ agent?.name ?? step.agent }} agent · {{ model(step.model) }}</span>
-        <span class="pill views" role="radiogroup" aria-label="Session view">
-          <button role="radio" :aria-checked="jockey.sessionView === 'terminal'" :class="{ on: jockey.sessionView === 'terminal' }" title="Terminal view" @click="jockey.setSessionView('terminal')">Terminal</button>
+        <span class="seg2" role="radiogroup" aria-label="Session view">
+          <button role="radio" :aria-checked="jockey.sessionView === 'terminal'" :class="{ on: jockey.sessionView === 'terminal' }" title="Shell view" @click="jockey.setSessionView('terminal')">Shell</button>
           <button role="radio" :aria-checked="jockey.sessionView === 'chat'" :class="{ on: jockey.sessionView === 'chat' }" title="Chat view" @click="jockey.setSessionView('chat')">Chat</button>
         </span>
         <span class="tbs">
@@ -164,7 +166,7 @@ section {
   align-items: stretch;
   flex: none;
   height: 32px; /* Zed's tab bar */
-  background: var(--chrome);
+  background: var(--tab-off);
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -175,25 +177,43 @@ section {
    it, the active tab does not, so it opens into the toolbar below (the bar
    scrolls sideways, which would clip a tab overlapping a line of the bar's own). */
 .tab {
-  flex: none;
+  flex: 1 1 0; /* the tabs share the bar's width; below the minimum the bar scrolls */
+  min-width: 120px;
   display: flex;
   align-items: center;
   border-right: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  background: var(--chrome);
+  background: var(--tab-off);
   color: var(--muted);
+  container-type: inline-size; /* narrow tabs drop the project name */
+}
+@container (max-width: 200px) {
+  .proj {
+    display: none;
+  }
+}
+.tab:last-of-type {
+  border-right: 0; /* the right panel's own line follows */
+}
+.tab:not(.on):hover {
+  background: var(--tab-hover);
+  color: var(--text);
 }
 .tab.on {
   background: var(--bg);
   color: var(--text);
+  font-weight: 500;
   border-bottom-color: transparent;
 }
 .tabs > .grow {
-  border-bottom: 1px solid var(--border);
+  display: none; /* the tabs take the whole bar */
 }
 .open {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 7px;
   height: 100%;
   padding: 0 4px 0 12px;
@@ -203,7 +223,16 @@ section {
   white-space: nowrap;
   font-size: var(--fs-13);
 }
+.lbl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .proj {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--fs-11-5);
   color: var(--muted);
 }
@@ -221,14 +250,15 @@ section {
   background: var(--faint);
 }
 .x {
-  width: 20px;
-  height: 20px;
-  margin-right: 6px;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-right: 5px;
   display: flex;
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
 }
@@ -303,13 +333,6 @@ section {
   flex: 0 1 auto; /* shrinks to an ellipsis before the buttons wrap */
   min-width: 80px;
   font-weight: 500;
-}
-.views {
-  flex: none;
-  height: 22px;
-}
-.views > button {
-  padding: 0 12px;
 }
 .empty {
   flex: 1;

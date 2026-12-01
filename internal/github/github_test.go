@@ -42,3 +42,33 @@ func TestParseFeedback(t *testing.T) {
 		t.Errorf("review = %+v", f)
 	}
 }
+
+func TestParseOpenIssues(t *testing.T) {
+	out := `[
+ {"number":10,"title":"Old","updated_at":"2026-01-01T00:00:00Z","labels":[{"name":"bug"}],"assignees":[],"issue_field_values":[]},
+ {"number":11,"title":"A PR","pull_request":{},"labels":[],"assignees":[]},
+ {"number":12,"title":"Mine, low","labels":[],"assignees":[{"login":"Me"}],"issue_field_values":[{"issue_field_name":"Priority","single_select_option":{"name":"Low"}}]},
+ {"number":13,"title":"Mine, urgent","labels":[{"name":"ble"},{"name":"bug"}],"assignees":[{"login":"me"}],"issue_field_values":[{"issue_field_name":"Priority","single_select_option":{"name":"Urgent"}}]},
+ {"number":14,"title":"Other, high","labels":[],"assignees":[{"login":"ana"}],"issue_field_values":[{"issue_field_name":"priority","single_select_option":{"name":"High"}}]}]`
+	is, err := parseOpenIssues(out, "o/r", "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []int
+	for _, i := range is {
+		got = append(got, i.Number)
+	}
+	// Mine first (urgent, then low), then the others by priority, then newest; the PR is gone.
+	if want := []int{13, 12, 14, 10}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] || got[3] != want[3] {
+		t.Fatalf("order = %v, want %v", got, want)
+	}
+	if i := is[0]; !i.Mine || i.Repo != "o/r" || i.Priority != "Urgent" || len(i.Labels) != 2 || i.Labels[0] != "ble" {
+		t.Errorf("first = %+v", i)
+	}
+	if i := is[3]; i.Mine || i.Updated != "2026-01-01T00:00:00Z" || i.Priority != "" || len(i.Labels) != 1 {
+		t.Errorf("last = %+v", i)
+	}
+	if _, err := parseOpenIssues("not json", "o/r", "me"); err == nil {
+		t.Error("bad JSON must fail")
+	}
+}

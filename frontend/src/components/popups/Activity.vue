@@ -42,7 +42,7 @@ function open(t: Task) {
 <template>
   <button class="scrim" aria-label="Close activity" @click="jockey.overlay = 'none'"></button>
   <div class="box popup" role="dialog" aria-label="Activity">
-    <div class="head pop-head">
+    <div class="head">
       <span class="title">Activity</span>
     </div>
     <div class="list">
@@ -80,8 +80,13 @@ function open(t: Task) {
     flex-direction: column;
     overflow: hidden;
   }
+  .head {
+    flex: none;
+    padding: 14px 18px 6px;
+  }
   .title {
     font-weight: 600;
+    font-size: var(--fs-14);
   }
   .grow {
     flex: 1;
@@ -91,7 +96,7 @@ function open(t: Task) {
   }
   .list {
     overflow: auto;
-    padding: 6px;
+    padding: 4px 8px 10px;
     display: flex;
     flex-direction: column;
   }
@@ -121,7 +126,7 @@ function open(t: Task) {
     flex: none;
     padding: 8px 10px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 8px;
     background: transparent;
     color: var(--text);
     text-align: left;

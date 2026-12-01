@@ -370,10 +370,9 @@ function useSuggestion() {
 }
 const agentName = computed(() => jockey.settings?.agents.find((a) => a.id === props.step.agent)?.name ?? props.step.agent)
 const model = computed(() => (props.step.model ? props.step.model[0].toUpperCase() + props.step.model.slice(1) : ''))
-// ---- each turn's controls, as Zed's: copy its answer, back to its message, to the top ----
+// ---- each turn's controls, as Zed's: copy its answer, back to its message ----
 const copyTurn = (turn: number) => jockey.copy(response(items.value, turn), 'the agent response')
 const toUser = (turn: number) => thread.value?.querySelector<HTMLElement>(`[data-turn="${turn}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-const toTop = () => thread.value?.scrollTo({ top: 0, behavior: 'smooth' })
 const title = (t: ToolCall) => renderInline(view(t).title)
 // The tool call waiting for approval is a card with its content and the permission buttons.
 const confirming = (t: ToolCall) => (approval.value || asking.value) && pending.value === t
@@ -586,10 +585,9 @@ async function checkAgain() {
             <div v-else-if="e.kind === 'item' && e.item.kind === 'error'" class="callout"><Icon name="error" :size="14" />{{ e.item.text }}</div>
             <div v-else-if="e.kind === 'item'" class="note">{{ e.item.text }}</div>
 
-            <!-- a turn's end: copy its answer; at the bottom, to the top -->
+            <!-- a turn's end: copy its answer -->
             <div v-else-if="e.kind === 'end' && !(e.bottom && (running || approval))" class="controls">
               <button class="ib" title="Copy response" aria-label="Copy response" @click="copyTurn(e.turn)"><Icon name="copy" :size="14" /></button>
-              <button v-if="e.bottom" class="ib" title="Go to top" aria-label="Go to top" @click="toTop"><Icon name="arrow-up" :size="14" /></button>
             </div>
           </template>
 

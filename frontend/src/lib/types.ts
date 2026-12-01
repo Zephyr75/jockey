@@ -232,9 +232,10 @@ export interface Option {
   label: string
 }
 
-/** A repository the plan also needs; project is '' until it is a jockey project. */
+/** A repository the plan also needs (or a follow-up in the task's own one); project is '' until it is a jockey project. */
 export interface SisterOffer {
   repo: string
+  key: string // what to create it by: the repository, or the repository and the title of a follow-up in the task's own one
   scope: string
   part: string // its line in the plan's overview
   project: string
@@ -348,6 +349,10 @@ export interface Issue {
   title: string
   repo: string // owner/name holding it: the issues repository, or the project's own
   priority: string // the issue's Priority field (Urgent, High, …), '' when unset
+  // Set by OpenIssues only:
+  labels?: string[]
+  updated?: string // when it last changed (RFC 3339)
+  mine?: boolean // assigned to you
 }
 
 export interface Bootstrap {

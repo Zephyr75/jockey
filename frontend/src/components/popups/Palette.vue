@@ -6,6 +6,7 @@ import { jockey, taskName } from '../../lib/state'
 import { isMac } from '../../lib/keymap'
 import Icon from '../ui/Icon.vue'
 import TaskRef from '../ui/TaskRef.vue'
+import type { Task } from '../../lib/types'
 
 const query = ref(jockey.previewQuery)
 const hi = ref(0)
@@ -21,15 +22,28 @@ const matches = computed(() => {
   })
   return out.sort((a, b) => Number(a.archived) - Number(b.archived))
 })
+// The results grouped by project (open tasks first, then an Archived group),
+// each group keeping the order above. rows is what the arrow keys walk.
+const groups = computed(() => {
+  const out: { label: string; tasks: Task[] }[] = []
+  for (const t of matches.value) {
+    const label = t.archived ? 'Archived' : t.projectName
+    let g = out.find((x) => x.label === label)
+    if (!g) out.push((g = { label, tasks: [] }))
+    g.tasks.push(t)
+  }
+  return out
+})
+const rows = computed(() => groups.value.flatMap((g) => g.tasks))
 watch(query, () => (hi.value = 0))
 
 function key(e: KeyboardEvent) {
   const mod = isMac() ? e.metaKey : e.ctrlKey
-  const rows = matches.value
-  if (e.key === 'ArrowDown') hi.value = Math.min(rows.length - 1, hi.value + 1)
+  const all = rows.value
+  if (e.key === 'ArrowDown') hi.value = Math.min(all.length - 1, hi.value + 1)
   else if (e.key === 'ArrowUp') hi.value = Math.max(0, hi.value - 1)
-  else if (e.key === 'Enter' && rows[hi.value]) {
-    jockey.pickTask(rows[hi.value].id)
+  else if (e.key === 'Enter' && all[hi.value]) {
+    jockey.pickTask(all[hi.value].id)
     if (mod) void jockey.openWorktree()
   } else return
   e.preventDefault()
@@ -38,37 +52,52 @@ function key(e: KeyboardEvent) {
 </script>
 
 <template>
-  <button class="scrim" aria-label="Close search" @click="jockey.overlay = 'none'"></button>
-  <div class="box popup pop pop-small" role="dialog" aria-label="Go to task">
+  <button class="scrim dim" aria-label="Close search" @click="jockey.overlay = 'none'"></button>
+  <div class="spot" role="dialog" aria-label="Go to task">
     <div class="search">
-      <span class="muted ico"><Icon name="search" :size="14" /></span>
+      <span class="muted ico"><Icon name="search" :size="16" /></span>
       <label for="pq" class="sr-only">Search tasks</label>
       <input id="pq" ref="input" v-model="query" placeholder="Search tasks in all projects…" autocomplete="off" spellcheck="false" @keydown="key" />
     </div>
     <div ref="list" class="rows">
-      <button v-for="(t, i) in matches" :key="t.id" class="row" :class="{ hi: i === hi }" @click="jockey.pickTask(t.id)" @mousemove="hi = i">
-        <TaskRef :issue="t.issue" width="46px" :task="t.id" />
-        <span class="title">{{ taskName(t) }}</span>
-        <span class="proj">{{ t.projectName }}</span>
-        <span :class="['badge', `s-${t.status.kind}`]"><span class="dot"></span>{{ t.status.short }}</span>
-      </button>
+      <template v-for="g in groups" :key="g.label">
+        <span class="group">{{ g.label }}</span>
+        <button v-for="t in g.tasks" :key="t.id" class="row" :class="{ hi: rows.indexOf(t) === hi }" @click="jockey.pickTask(t.id)" @mousemove="hi = rows.indexOf(t)">
+          <TaskRef :issue="t.issue" width="46px" :task="t.id" />
+          <span class="title">{{ taskName(t) }}</span>
+          <span v-if="t.archived" class="proj">{{ t.projectName }}</span>
+          <span :class="['badge', `s-${t.status.kind}`]"><span class="dot"></span>{{ t.status.short }}</span>
+        </button>
+      </template>
       <span v-if="!matches.length" class="none">No tasks match “{{ query }}”.</span>
     </div>
   </div>
 </template>
 
 <style scoped>
-  .box {
-    overflow: hidden;
+  /* Spotlight: a floating pill for the query, the results in a floating sheet under it */
+  .spot {
+    position: fixed;
+    z-index: 21;
+    top: 64px; /* where the other small pop-ups start */
+    left: 50%;
+    transform: translateX(-50%);
+    width: var(--pop-small);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: calc(100vh - 64px - 40px);
   }
   .search {
     flex: none;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 16px;
+    gap: 10px;
     height: 46px;
-    border-bottom: 1px solid var(--border);
+    padding: 0 18px;
+    border-radius: 23px;
+    background: var(--elev);
+    box-shadow: var(--shadow);
   }
   .ico {
     display: flex;
@@ -84,10 +113,22 @@ function key(e: KeyboardEvent) {
   .rows {
     display: flex;
     flex-direction: column;
-    flex: 1;
+    flex: 0 1 auto;
     min-height: 0;
+    max-height: 52vh;
     padding: 6px;
     overflow: auto;
+    border-radius: 14px;
+    background: var(--elev);
+    box-shadow: var(--shadow);
+  }
+  .group {
+    flex: none;
+    padding: 8px 10px 2px;
+    font-size: var(--fs-10-5);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--faint);
   }
   .row {
     display: flex;
@@ -95,9 +136,9 @@ function key(e: KeyboardEvent) {
     gap: 10px;
     width: 100%;
     flex: none;
-    height: 36px;
-    padding: 0 12px;
-    border-radius: 6px;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 8px;
     border: 0;
     text-align: left;
     font-size: var(--fs-13);
@@ -115,6 +156,7 @@ function key(e: KeyboardEvent) {
     text-overflow: ellipsis;
   }
   .proj {
+    flex: none;
     font-size: var(--fs-12);
     color: var(--muted);
   }

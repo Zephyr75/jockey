@@ -55,7 +55,9 @@ function key(e: KeyboardEvent) {
   <div ref="box" class="box popup" role="dialog" aria-label="Artifacts" tabindex="-1" @keydown="key">
     <div class="head pop-head">
       <button class="toggle" :aria-label="sb.hidden.value ? 'Show the side bar' : 'Hide the side bar'" :title="sb.hidden.value ? 'Show sidebar' : 'Hide sidebar'" @click="sb.hidden.value = !sb.hidden.value"><Icon :name="sb.hidden.value ? 'panel-left-off' : 'panel-left'" :size="16" /></button>
+      <span class="ptitle"><Icon name="file" :size="16" />Report</span>
       <Dropdown class="picker" :items="reportItems" :value="jockey.artifactOf" :placeholder="step?.name ?? 'Report'" strong title="Other reports" @pick="pick" />
+      <span v-if="art?.file" class="fname mono">{{ art.file }}</span>
       <span class="grow"></span>
       <button v-if="!jockey.diffOf" class="other" title="Show changes" @click="jockey.showDiffToo(jockey.artifactOf)"><Icon name="diff" :size="13" />Changes</button>
       <button class="pop-x" aria-label="Close" title="Close (Esc)" @click="close"><Icon name="close" :size="14" /></button>
@@ -68,9 +70,9 @@ function key(e: KeyboardEvent) {
             <span class="file mono">{{ s.artifact }}</span>
           </button>
         </div>
-        <Splitter side="left" :width="sb.width.value" :min="SIDEBAR.min" :max="SIDEBAR.max" :def="sb.def" label="Resize the side bar" @resize="(w) => (sb.width.value = w)" />
+        <Splitter side="left" rule :width="sb.width.value" :min="SIDEBAR.min" :max="SIDEBAR.max" :def="sb.def" label="Resize the side bar" @resize="(w) => (sb.width.value = w)" />
       </div>
-      <div ref="scroll" class="scroll">
+      <div ref="scroll" class="scroll" :class="{ alone: sb.hidden.value }">
         <div class="page">
           <p v-if="!art" class="empty">Loading…</p>
           <p v-else-if="!art.exists" class="empty">{{ art.file || 'The artifact' }} has not been written yet.</p>
@@ -88,6 +90,44 @@ function key(e: KeyboardEvent) {
     display: flex;
     flex-direction: column;
     outline: none;
+    border-radius: 16px;
+  }
+  /* The floating sheet's header: a toggle, the title, the report. */
+  .head.pop-head {
+    height: 52px;
+    padding: 0 10px 0 12px;
+    border-radius: 16px 16px 0 0;
+  }
+  .ptitle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 6px 0 2px;
+    font-size: var(--fs-16);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ptitle svg {
+    color: var(--muted);
+  }
+  /* The report is a filled chip, as the other pop-ups' dropdowns. */
+  .picker :deep(.chip) {
+    height: 28px;
+    border-color: transparent;
+    background: var(--surface);
+  }
+  .picker :deep(.chip:hover:not(:disabled)),
+  .picker :deep(.chip.on) {
+    background: var(--hover);
+  }
+  .fname {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-left: 2px;
+    color: var(--muted);
+    font-size: var(--fs-12);
   }
   .other {
     flex: none;
@@ -97,9 +137,9 @@ function key(e: KeyboardEvent) {
     height: 28px;
     margin-right: 4px;
     padding: 0 10px;
-    border: 1px solid transparent; /* Zed: ghost buttons, a fill on hover */
+    border: 1px solid transparent;
     border-radius: 6px;
-    background: transparent;
+    background: var(--surface);
     color: var(--text);
     font-size: var(--fs-12);
   }
@@ -121,7 +161,7 @@ function key(e: KeyboardEvent) {
     position: relative;
     flex: none;
     max-width: 50%;
-    border-right: 1px solid var(--border);
+    border-radius: 0 0 0 16px;
   }
   .toggle {
     width: 28px;
@@ -142,6 +182,8 @@ function key(e: KeyboardEvent) {
   .side {
     height: 100%;
     padding: 10px 8px;
+    border-radius: 0 0 0 16px;
+    background: color-mix(in srgb, var(--surface) 26%, var(--elev));
     overflow: auto;
     display: flex;
     flex-direction: column;
@@ -176,6 +218,10 @@ function key(e: KeyboardEvent) {
     flex: 1;
     min-width: 0;
     overflow: auto;
+    border-radius: 0 0 16px 0;
+  }
+  .scroll.alone {
+    border-radius: 0 0 16px 16px;
   }
   .page {
     padding: 22px 32px 48px;

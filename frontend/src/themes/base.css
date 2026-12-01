@@ -216,6 +216,39 @@ button[aria-disabled='true'] {
   color: var(--toggle-text);
 }
 
+/* Segmented control: a filled track, the chosen segment raised in the content
+   colour (Shell / Chat, Unified / Split). */
+.seg2 {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.seg2 > button {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+.seg2 > button:hover {
+  color: var(--text);
+}
+.seg2 > button.on {
+  background: var(--bg);
+  color: var(--text);
+}
+
 /* buttons as Zed's: ghost (no border, a fill on hover); primary filled */
 .btn {
   display: inline-flex;
@@ -384,12 +417,20 @@ input[type='checkbox']:focus-visible {
   color: var(--text);
 }
 
-/* Zed-style popup surface */
+/* Floating popup surface: no outline, a soft shadow, round corners. Panes
+   inside are told apart by 1px rules and splitters, as in Zed. */
 .popup {
   background: var(--elev);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 0;
+  border-radius: 14px;
   box-shadow: var(--shadow);
+}
+
+/* Tab bars: the bar and the tabs that are not open are darker than the
+   panel (black in the dark themes); the open tab takes its content's colour. */
+:root {
+  --tab-off: light-dark(color-mix(in srgb, var(--chrome) 93%, #000), color-mix(in srgb, var(--chrome) 25%, #000));
+  --tab-hover: color-mix(in srgb, var(--tab-off) 86%, var(--text));
 }
 
 /* The three pop-up sizes. Big: the report or the changes alone. Half: both
@@ -438,16 +479,10 @@ input[type='checkbox']:focus-visible {
   background: var(--overlay);
 }
 
+/* No scrollbars: panes scroll by wheel, trackpad and keys, and show no bar. */
+* {
+  scrollbar-width: none;
+}
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 6px;
-  border: 2px solid transparent;
-  background-clip: content-box;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
+  display: none;
 }

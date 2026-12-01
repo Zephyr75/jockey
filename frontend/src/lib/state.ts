@@ -80,7 +80,7 @@ class Jockey {
   view: 'board' | 'settings' = 'board'
   settingsTab: SettingsTab = 'general'
   overlay: Overlay = 'none'
-  rightTab: 'preview' | 'changes' | 'pr' | 'todos' = 'preview'
+  rightTab: 'preview' | 'changes' | 'todos' = 'preview'
   todos: Todo[] = [] // Others: the todos of no task
   hideDone = false // the todo lists hide the done items (Todos tab and pop-up)
   /** Steps whose session another process still runs (the resume guard). */
@@ -92,6 +92,8 @@ class Jockey {
   /** What the Archive lists: a project's archived tasks, the sister families (SISTERS), or '' for everything. */
   archiveProject = savedText('jockey.archive.project')
   guidance = ''
+  /** nextPick is the step picked in Next step's chip (agent + n), '' for the first offered. */
+  nextPick = ''
   toasts: Toast[] = []
   /** Messages typed while a step works, by step: sent one per turn, when it goes idle. */
   queues: Record<string, { id: number; text: string }[]> = {}
@@ -266,7 +268,7 @@ class Jockey {
     if (scope === 'project' || scope === 'worktree' || scope === 'branch') this.scope = scope
     const overlay = q.get('overlay')
     if (overlay === 'palette' || overlay === 'scope' || overlay === 'new' || overlay === 'activity' || overlay === 'todos') this.overlay = overlay
-    if (q.get('right') === 'changes' || q.get('right') === 'pr' || q.get('right') === 'todos') this.rightTab = q.get('right') as 'changes' | 'pr' | 'todos'
+    if (q.get('right') === 'changes' || q.get('right') === 'todos') this.rightTab = q.get('right') as 'changes' | 'todos'
     this.previewQuery = q.get('q') ?? ''
     this.previewNew = q.get('new') ?? ''
   }
@@ -698,12 +700,13 @@ class Jockey {
     const step = await this.attempt('Could not start ' + opt.label, () => api.StartStep(taskId, opt.agent, guidance, opt.n))
     if (!step) return
     if (given === undefined) this.guidance = ''
+    this.nextPick = ''
     this.openStep(taskId, step.id)
   }
 
   runPrimary() {
     const t = this.selTask
-    const opt = t?.next.options[0]
+    const opt = t?.next.options.find((o) => o.agent + o.n === this.nextPick) ?? t?.next.options[0]
     if (t && opt && !t.archived) void this.run(opt)
   }
 

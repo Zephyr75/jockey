@@ -73,13 +73,14 @@ const file = computed(() => art.value?.file || step.value?.artifact || '')
 // The report's TLDR and ELI5 only (its first paragraph without them; for a plan
 // its Options): the expand button opens the whole of it.
 const parts = computed(() => (art.value?.exists ? summary(art.value.body).map((p) => ({ ...p, art: { ...art.value!, body: p.md } })) : []))
-// The four tabs always show, in equal parts; Changes is off while the step
-// changed no files, PR while the task has none, and Report stands in for them.
+// The three tabs always show, in equal parts; Changes is off while the step
+// changed no files, and Report stands in for it. The PR is watched in the
+// centre, on its Copilot step.
 const task = computed(() => jockey.selTask)
 const openTodos = computed(() => task.value?.todos.filter((x) => !x.done).length ?? 0)
 const hasChanges = computed(() => !!(step.value && changes.value?.files.length))
 const tab = computed(() =>
-  jockey.rightTab === 'todos' && task.value ? 'todos' : jockey.rightTab === 'pr' && task.value?.pr ? 'pr' : hasChanges.value && jockey.rightTab === 'changes' ? 'changes' : 'preview',
+  jockey.rightTab === 'todos' && task.value ? 'todos' : hasChanges.value && jockey.rightTab === 'changes' ? 'changes' : 'preview',
 )
 const diffTitle = computed(() => {
   if (!step.value) return 'No step open'
@@ -100,10 +101,7 @@ const compact = useCompact(bar, (el) => [...el.children] as HTMLElement[])
         <span class="in"><Icon name="file" /><span class="label">Report</span></span>
       </button>
       <button class="tab" role="tab" :aria-selected="tab === 'changes'" :aria-disabled="!hasChanges" :class="{ on: tab === 'changes', off: !hasChanges }" :title="diffTitle" aria-label="Changes" @click="hasChanges && (jockey.rightTab = 'changes')">
-        <span class="in"><Icon name="diff" /><span class="label">Changes</span><span v-if="hasChanges" class="count">{{ changes!.files.length }}</span></span>
-      </button>
-      <button class="tab" role="tab" :aria-selected="tab === 'pr'" :aria-disabled="!task?.pr" :class="{ on: tab === 'pr', off: !task?.pr }" :title="task?.pr ? `PR #${task.pr}` : 'No PR yet'" aria-label="PR" @click="task?.pr && (jockey.rightTab = 'pr')">
-        <span class="in"><Icon name="pr" /><span class="label">PR<span v-if="task?.pr" class="count">#{{ task.pr }}</span></span></span>
+        <span class="in"><Icon name="diff" /><span class="label">Changes</span></span>
       </button>
       <button class="tab" role="tab" :aria-selected="tab === 'todos'" :aria-disabled="!task" :class="{ on: tab === 'todos', off: !task }" :title="openTodos ? `${openTodos} open` : 'Todos'" aria-label="TODOs" @click="task && (jockey.rightTab = 'todos')">
         <span class="in"><Icon name="todo" /><span class="label">TODOs</span><span v-if="openTodos" class="count">{{ openTodos }}</span></span>
@@ -116,7 +114,7 @@ const compact = useCompact(bar, (el) => [...el.children] as HTMLElement[])
         </PaneHead>
         <TodoList :todos="task.todos" :hide-done="jockey.hideDone" @change="jockey.setTodos(task, $event)" :run="jockey.todoAgent(task)?.name ?? 'Implement'" :blocked="jockey.todoBlocked(task)" @run="jockey.runTodo(task, $event)" />
       </template>
-      <PRSummary v-else-if="(tab === 'pr' || (tab === 'preview' && step?.external)) && task" :task="task" />
+      <PRSummary v-else-if="tab === 'preview' && step?.external && task" :task="task" />
       <ChangesView v-else-if="tab === 'changes'" :changes="changes" />
       <template v-else-if="jockey.onTaskStep && task">
         <PaneHead title="Task" :tip="task.source" />
@@ -148,12 +146,14 @@ const compact = useCompact(bar, (el) => [...el.children] as HTMLElement[])
     border-top: 1px solid var(--border);
     min-height: 0;
   }
-  /* Report, Changes, PR, TODOs in four equal parts, like the left panel's tabs: on
-     the panel's colour, the open one on its content's with no line between them */
+  /* Report, Changes, TODOs in three equal parts, like the left panel's tabs:
+     boxed and black when not open, the open one on its content's colour with no
+     line between them */
   .bar {
     display: flex;
     flex: none;
     height: 32px; /* Zed's tab bar */
+    background: var(--tab-off);
   }
   .tab {
     flex: 1 1 0;
@@ -164,17 +164,19 @@ const compact = useCompact(bar, (el) => [...el.children] as HTMLElement[])
     padding: 0 4px;
     overflow: hidden;
     border: 0;
+    border-right: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
-    background: var(--panel);
+    background: var(--tab-off);
     color: var(--muted);
     white-space: nowrap;
     font-size: var(--fs-12-5);
     cursor: default;
   }
-  .tab + .tab {
-    border-left: 1px solid var(--border);
+  .tab:last-child {
+    border-right: 0; /* the panel's own line is next to it */
   }
-  .tab:hover:not(.off) {
+  .tab:hover:not(.off):not(.on) {
+    background: var(--tab-hover);
     color: var(--text);
   }
   .tab.on {

@@ -203,19 +203,16 @@ function key(e: KeyboardEvent) {
   <div ref="box" class="box popup" role="dialog" aria-label="Changes" tabindex="-1" @keydown="key">
     <div class="head pop-head">
       <button class="toggle" :aria-label="sb.hidden.value ? 'Show the side bar' : 'Hide the side bar'" :title="sb.hidden.value ? 'Show sidebar' : 'Hide sidebar'" @click="sb.hidden.value = !sb.hidden.value"><Icon :name="sb.hidden.value ? 'panel-left-off' : 'panel-left'" :size="16" /></button>
+      <span class="ptitle"><Icon name="diff" :size="16" />Changes</span>
       <Dropdown class="picker" :items="stepItems" :value="stepId" :placeholder="step ? label(step) : 'Step'" strong title="Other steps" @pick="chooseStep" />
+      <span class="seg2" role="radiogroup" aria-label="Diff view">
+        <button role="radio" :aria-checked="!splitView" :class="{ on: !splitView }" title="Unified" @click="splitView = false">Unified</button>
+        <button role="radio" :aria-checked="splitView" :class="{ on: splitView }" title="Split" @click="splitView = true">Split</button>
+      </span>
       <button v-if="!jockey.artifactOf" class="other" title="Show the report, on the left" @click="jockey.showArtifactToo(stepId)"><Icon name="file" :size="13" />Report</button>
       <span class="grow"></span>
       <span class="tools">
         <button v-if="files.length > 1" class="ibtn" :title="allFolded ? 'Unfold all files' : 'Fold all files'" :aria-label="allFolded ? 'Unfold all files' : 'Fold all files'" @click="foldAll"><Icon :name="allFolded ? 'unfold' : 'fold'" :size="15" /></button>
-        <span class="views" role="radiogroup" aria-label="Diff view">
-          <button role="radio" :aria-checked="!splitView" :class="{ on: !splitView }" title="Unified" aria-label="Unified" @click="splitView = false">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="3" y="2.6" width="10" height="4.4" rx="1" /><rect x="3" y="9" width="10" height="4.4" rx="1" fill="currentColor" fill-opacity="0.5" /></svg>
-          </button>
-          <button role="radio" :aria-checked="splitView" :class="{ on: splitView }" title="Split" aria-label="Split" @click="splitView = true">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2.6" y="3" width="4.4" height="10" rx="1" fill="currentColor" fill-opacity="0.5" /><rect x="9" y="3" width="4.4" height="10" rx="1" /></svg>
-          </button>
-        </span>
         <button class="ibtn" title="Open the diff in Zed" aria-label="Open the diff in Zed" @click="openInZed"><Icon name="diff" :size="15" /></button>
       </span>
       <button class="pop-x" aria-label="Close" title="Close (Esc)" @click="close"><Icon name="close" :size="14" /></button>
@@ -227,9 +224,9 @@ function key(e: KeyboardEvent) {
           <p v-else-if="!changes.files.length" class="empty">No changed files.</p>
           <ChangedFiles v-else :changes="changes" :selected="selKey" @pick="pick" />
         </div>
-        <Splitter side="left" :width="sb.width.value" :min="SIDEBAR.min" :max="SIDEBAR.max" :def="sb.def" label="Resize the side bar" @resize="(w) => (sb.width.value = w)" />
+        <Splitter side="left" rule :width="sb.width.value" :min="SIDEBAR.min" :max="SIDEBAR.max" :def="sb.def" label="Resize the side bar" @resize="(w) => (sb.width.value = w)" />
       </div>
-      <div class="main">
+      <div class="main" :class="{ alone: sb.hidden.value }">
         <NotesBar v-if="task?.notes.length" class="notes" :task="task" />
         <div ref="scroller" class="scroll" @scroll.passive="spy">
           <p v-if="!changes" class="empty">Loading…</p>
@@ -269,6 +266,38 @@ function key(e: KeyboardEvent) {
     display: flex;
     flex-direction: column;
     outline: none;
+    border-radius: 16px;
+  }
+  /* The floating sheet's header: a toggle, the title, the step, the view. */
+  .head.pop-head {
+    height: 52px;
+    padding: 0 10px 0 12px;
+    border-radius: 16px 16px 0 0;
+  }
+  .ptitle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 6px 0 2px;
+    font-size: var(--fs-16);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .ptitle svg {
+    color: var(--muted);
+  }
+  /* The step is a filled chip, as the other pop-ups' dropdowns. */
+  .picker :deep(.chip) {
+    height: 28px;
+    border-color: transparent;
+    background: var(--surface);
+  }
+  .picker :deep(.chip:hover:not(:disabled)),
+  .picker :deep(.chip.on) {
+    background: var(--hover);
+  }
+  .seg2 {
+    margin-right: 6px;
   }
   .other {
     flex: none;
@@ -278,9 +307,9 @@ function key(e: KeyboardEvent) {
     height: 28px;
     margin-right: 4px;
     padding: 0 10px;
-    border: 1px solid transparent; /* Zed: ghost buttons, a fill on hover */
+    border: 1px solid transparent;
     border-radius: 6px;
-    background: transparent;
+    background: var(--surface);
     color: var(--text);
     font-size: var(--fs-12);
   }
@@ -305,7 +334,7 @@ function key(e: KeyboardEvent) {
     position: relative;
     flex: none;
     max-width: 50%;
-    border-right: 1px solid var(--border);
+    border-radius: 0 0 0 16px;
   }
   .toggle {
     width: 28px;
@@ -326,6 +355,8 @@ function key(e: KeyboardEvent) {
   .side {
     height: 100%;
     padding: 12px 14px;
+    border-radius: 0 0 0 16px;
+    background: color-mix(in srgb, var(--surface) 26%, var(--elev));
     overflow: auto;
     display: flex;
     flex-direction: column;
@@ -336,6 +367,11 @@ function key(e: KeyboardEvent) {
     min-width: 0;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
+    border-radius: 0 0 16px 0;
+  }
+  .main.alone {
+    border-radius: 0 0 16px 16px;
   }
   .tools {
     flex: none;
@@ -360,13 +396,7 @@ function key(e: KeyboardEvent) {
   .dir {
     color: var(--muted);
   }
-  .views {
-    flex: none;
-    display: flex;
-    gap: 2px;
-  }
-  .ibtn,
-  .views button {
+  .ibtn {
     flex: none;
     width: 24px;
     height: 24px;
@@ -378,9 +408,7 @@ function key(e: KeyboardEvent) {
     background: transparent;
     color: var(--muted);
   }
-  .ibtn:hover,
-  .views button:hover,
-  .views button.on {
+  .ibtn:hover {
     background: var(--hover);
     color: var(--text);
   }
@@ -401,9 +429,9 @@ function key(e: KeyboardEvent) {
     gap: 8px;
     height: 30px;
     padding: 0 10px;
-    border: 1px solid var(--border);
+    border: 0; /* no outline: a light fill tells the header from the diff */
     border-radius: 6px;
-    background: var(--surface);
+    background: color-mix(in srgb, var(--surface) 100%, var(--text) 7%);
     color: var(--text);
     text-align: left;
     font-size: var(--fs-12-5);
@@ -412,7 +440,7 @@ function key(e: KeyboardEvent) {
     color: var(--accent);
   }
   .ch:hover {
-    background: var(--hover);
+    background: color-mix(in srgb, var(--surface) 100%, var(--text) 12%);
   }
   .small {
     flex: none;

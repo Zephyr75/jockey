@@ -106,13 +106,13 @@ aside {
   border-right: 1px solid var(--border);
   min-height: 0;
 }
-/* Zed's panel tabs (as Git's Changes and History): two equal tabs on the panel's
-   colour (only the centre's tab bar takes the darker chrome); the open one has
-   no line under it, so it runs into the list */
+/* Zed's boxed tabs: two equal tabs, black when not open; the open one takes
+   the panel's colour and has no line under it, so it runs into the list */
 .tabs {
   display: flex;
   flex: none;
   height: 32px; /* lines up with the centre's tab bar */
+  background: var(--tab-off);
 }
 .tabs > button {
   flex: 1 1 0;
@@ -123,16 +123,18 @@ aside {
   min-width: 0;
   padding: 0 12px;
   border: 0;
+  border-right: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  background: var(--panel);
+  background: var(--tab-off);
   color: var(--muted);
   font-size: var(--fs-13);
   white-space: nowrap;
 }
-.tabs > button + button {
-  border-left: 1px solid var(--border);
+.tabs > button:last-child {
+  border-right: 0; /* the panel's own line follows */
 }
-.tabs > button:hover {
+.tabs > button:hover:not(.on) {
+  background: var(--tab-hover);
   color: var(--text);
 }
 .tabs > button.on {

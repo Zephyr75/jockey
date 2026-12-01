@@ -21,7 +21,7 @@ Workflow rules:
 2. Every step is started by hand with a play button and optional guidance, except agents whose trigger is automatic (by default Review, after each Implement).
 3. After a review, the user picks Implement n+1 or Push.
 4. Push pushes the branch, opens the PR, waits for the Copilot review and appends it to `FEEDBACK.md`.
-5. A task moves to the Archive when its PR is merged or closed, or by hand; it can be restored.
+5. A task moves to the Archive by hand only; it can be restored. A merged or closed PR shows in its status and the task stays in Tasks.
 6. Tasks from all projects run in parallel; the left panel groups them by project.
 
 Out of scope for v1: remote access, multiple users, Linear or Jira sources, editing code inside jockey (Zed does that).
@@ -90,7 +90,7 @@ The loop between Implement and Review runs as many times as you choose; only the
 | `done` | `Stop` hook **and** the artifact exists with `status: done` (review: a `verdict`) | Waiting for input · after Review 1 |
 | `failed` | process exits with no done artifact | Waiting for input · retry offered |
 
-A task with no steps shows Not started. A pushed task shows PR #812 open until the PR is merged or closed; then it moves to the Archive (polled with `gh pr view` every few minutes) and shows PR #812 merged · Oct 28.
+A task with no steps shows Not started. A pushed task shows PR #812 open until the PR is merged or closed (polled with `gh pr view` every few minutes); then it shows PR merged, and the task stays in Tasks until you archive it, when it shows PR #812 merged · Oct 28.
 
 Why two signals for done: `Stop` fires at the end of every turn, including when Claude stops to ask a question. The artifact front matter is the agent's explicit claim that the step is finished. A **Mark done** button covers the case where the agent forgets.
 

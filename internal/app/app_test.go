@@ -888,18 +888,89 @@ func TestStatus(t *testing.T) {
 		kind  string
 		label string
 	}{
-		"next":     {store.Task{}, []StepView{step("plan", 1, store.Done, "")}, "waiting", "Plan 1 · Next"},
-		"done":     {open, []StepView{step("push", 1, store.Done, ""), {Step: store.Step{Agent: copilotAgent, N: 1, State: store.Done}, Name: "Copilot 1", External: true}}, "done", "Copilot 1 · Success"},
-		"failure":  {store.Task{}, []StepView{step("impl", 1, store.Done, ""), step("review", 1, store.Done, store.Failure)}, "failed", "Review 1 · Failure"},
-		"running":  {open, []StepView{step("impl", 2, store.Running, "")}, "running", "Implement 2 · Running"},
-		"waiting":  {open, []StepView{step("impl", 2, store.Idle, "")}, "waiting", "Implement 2 · Waiting"},
-		"approval": {store.Task{}, []StepView{step("impl", 1, store.Approval, "")}, "approval", "Implement 1 · Waiting"},
-		"ended":    {store.Task{}, []StepView{step("impl", 1, store.Failed, "")}, "failed", "Implement 1 · Failure"},
-		"talk":     {open, []StepView{step("push", 1, store.Done, ""), {Step: store.Step{Agent: copilotAgent, N: 1, State: store.Done}, Name: "Copilot 1", External: true}, step("discuss", 1, store.Done, "")}, "done", "Discuss 1 · Success"},
-		"changed":  {open, []StepView{step("push", 1, store.Done, ""), {Step: store.Step{Agent: copilotAgent, N: 1, State: store.Done}, Name: "Copilot 1", External: true}, {Step: store.Step{Agent: "discuss", N: 1, State: store.Done}, Name: "Discuss 1", Diff: true}}, "waiting", "Discuss 1 · Next"},
+		"next":           {store.Task{}, []StepView{step("plan", 1, store.Done, "")}, "waiting", "Plan 1 · Next"},
+		"done":           {open, []StepView{step("push", 1, store.Done, ""), {Step: store.Step{Agent: copilotAgent, N: 1, State: store.Done}, Name: "Copilot 1", External: true}}, "done", "Copilot 1 · Success"},
+		"failure":        {store.Task{}, []StepView{step("impl", 1, store.Done, ""), step("review", 1, store.Done, store.Failure)}, "failed", "Review 1 · Failure"},
+		"running":        {open, []StepView{step("impl", 2, store.Running, "")}, "running", "Implement 2 · Running"},
+		"merged":         {store.Task{PRNumber: 7, PRState: "merged"}, []StepView{step("impl", 1, store.Done, "")}, "done", "PR merged"},
+		"closed":         {store.Task{PRNumber: 7, PRState: "closed"}, []StepView{step("impl", 1, store.Failed, "")}, "done", "PR closed"},
+		"merged idle":    {store.Task{PRNumber: 7, PRState: "merged"}, []StepView{step("impl", 2, store.Idle, "")}, "done", "PR merged"},
+		"merged running": {store.Task{PRNumber: 7, PRState: "merged"}, []StepView{step("impl", 2, store.Running, "")}, "running", "Implement 2 · Running"},
+		"waiting":        {open, []StepView{step("impl", 2, store.Idle, "")}, "waiting", "Implement 2 · Waiting"},
+		"approval":       {store.Task{}, []StepView{step("impl", 1, store.Approval, "")}, "approval", "Implement 1 · Waiting"},
+		"ended":          {store.Task{}, []StepView{step("impl", 1, store.Failed, "")}, "failed", "Implement 1 · Failure"},
+		"talk":           {open, []StepView{step("push", 1, store.Done, ""), {Step: store.Step{Agent: copilotAgent, N: 1, State: store.Done}, Name: "Copilot 1", External: true}, step("discuss", 1, store.Done, "")}, "done", "Discuss 1 · Success"},
+		"changed":        {open, []StepView{step("push", 1, store.Done, ""), {Step: store.Step{Agent: copilotAgent, N: 1, State: store.Done}, Name: "Copilot 1", External: true}, {Step: store.Step{Agent: "discuss", N: 1, State: store.Done}, Name: "Discuss 1", Diff: true}}, "waiting", "Discuss 1 · Next"},
 	} {
 		if s := statusOf(c.task, c.steps); s.Kind != c.kind || s.Label != c.label {
 			t.Errorf("%s: %+v, want %s %q", name, s, c.kind, c.label)
+		}
+	}
+}
+
+func TestMergedOrClosedPRIsNotArchived(t *testing.T) {
+	fake, _ := filepath.Abs("testdata/fake-gh.sh")
+	for _, state := range []string{"merged", "closed"} {
+		t.Run(state, func(t *testing.T) {
+			a, _ := newTestApp(t)
+			a.gh.Bin = fake
+			t.Setenv("FAKE_GH_STATE", strings.ToUpper(state))
+			tv, _ := a.CreateTask("core", "", "pr "+state, "", false, nil)
+			_ = a.updateTask(tv.ID, func(t *store.Task) error { t.PRNumber, t.PRState = 7, "open"; return nil })
+			task, _ := a.db.Task(tv.ID)
+			a.pollPR(task)
+			got, _ := a.db.Task(tv.ID)
+			if got.PRState != state || got.Archived || !got.ArchivedAt.IsZero() {
+				t.Fatalf("state %q archived %v at %v", got.PRState, got.Archived, got.ArchivedAt)
+			}
+			// Polling ends by itself: the next poll skips the task.
+			t.Setenv("FAKE_GH_STATE", "OPEN")
+			a.pollPR(got)
+			if again, _ := a.db.Task(tv.ID); again.PRState != state {
+				t.Fatalf("polled again: %q", again.PRState)
+			}
+			// Only the user archives, and the archived text says how the PR ended.
+			if err := a.ArchiveTask(tv.ID); err != nil {
+				t.Fatal(err)
+			}
+			v, _ := a.db.Task(tv.ID)
+			if !v.Archived || v.PRState != state {
+				t.Fatalf("after archive: %+v", v)
+			}
+		})
+	}
+}
+
+func TestOpenPRStaysOpenWhenPolled(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.gh.Bin, _ = filepath.Abs("testdata/fake-gh.sh")
+	t.Setenv("FAKE_GH_STATE", "OPEN")
+	tv, _ := a.CreateTask("core", "", "pr open", "", false, nil)
+	_ = a.updateTask(tv.ID, func(t *store.Task) error { t.PRNumber, t.PRState = 7, "open"; return nil })
+	task, _ := a.db.Task(tv.ID)
+	a.pollPR(task)
+	if got, _ := a.db.Task(tv.ID); got.PRState != "open" || got.Archived {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestNextTextOfFinishedPR(t *testing.T) {
+	agents := settings.DefaultAgents()
+	steps := []StepView{{Step: store.Step{Agent: "push", N: 1, State: store.Done}, Name: "Commit and push"}}
+	for _, c := range []struct {
+		task store.Task
+		want string
+	}{
+		{store.Task{PRNumber: 7, PRState: "merged"}, "PR #7 was merged. Archive the task when you are done."},
+		{store.Task{PRNumber: 7, PRState: "closed"}, "PR #7 was closed. Archive the task when you are done."},
+		{store.Task{PRNumber: 7, PRState: "merged", Archived: true}, " PR #7 was merged."},
+	} {
+		nx := nextOf(c.task, steps, agents)
+		if !strings.Contains(nx.Text, c.want) || (!c.task.Archived && len(nx.Options) != 0) {
+			t.Errorf("%+v: %q %v", c.task, nx.Text, nx.Options)
+		}
+		if strings.Contains(nx.Text, "when PR") {
+			t.Errorf("claims the archive happened at merge: %q", nx.Text)
 		}
 	}
 }
@@ -1671,6 +1742,41 @@ func TestStepFilesOfCopilot(t *testing.T) {
 	files := a.stepFiles(store.Step{Agent: copilotAgent, N: 2})
 	if len(files) != 1 || !strings.HasPrefix(files[0], "FEEDBACK-2.md") {
 		t.Fatalf("Copilot's files: %q", files)
+	}
+}
+
+// A plan can list several follow-up PRs in the task's own repository: each is
+// offered, on its own branch and slug, and once.
+func TestSisterTaskInOwnRepo(t *testing.T) {
+	a, _ := newTestApp(t)
+	tv, _ := a.CreateTask("core", "", "move the handlers", "", false, nil)
+	os.MkdirAll(tv.RunDir, 0o755)
+	body := "---\nstatus: done\n---\n# What changed\nx\n\n---\n\n## Sister tasks\n\n" +
+		"### pony-core\n\n**PR 2 of #1: switch the subscriptions.** Change pubsub.yaml.\n\n" +
+		"### pony-core\n\n**PR 3 of #1: remove the old routes.** Delete them.\n"
+	os.WriteFile(filepath.Join(tv.RunDir, "DISCUSS-1.md"), []byte(body), 0o644)
+	_ = a.db.SaveStep(store.Step{ID: store.StepID(tv.ID, "discuss-1"), TaskID: tv.ID, Key: "discuss-1", Agent: "discuss", N: 1, Seq: 1, State: store.Done})
+	v, _ := a.GetTask(tv.ID)
+	if len(v.Next.Sisters) != 2 || v.Next.Sisters[0].Key == v.Next.Sisters[1].Key || v.Next.Sisters[0].Part != "PR 2 of #1: switch the subscriptions" {
+		t.Fatalf("offers: %+v", v.Next.Sisters)
+	}
+	sv, err := a.CreateSister(tv.ID, v.Next.Sisters[0].Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sv.Project != "core" || sv.Branch != tv.Branch+"-pr2" || sv.Slug != tv.Slug+"-pr2" || sv.Title != "PR 2 of #1: switch the subscriptions" || !sv.Sister {
+		t.Fatalf("follow-up: %+v", sv.Task)
+	}
+	v, _ = a.GetTask(tv.ID)
+	if len(v.Next.Sisters) != 1 || !strings.HasPrefix(v.Next.Sisters[0].Part, "PR 3") {
+		t.Fatalf("offers left: %+v", v.Next.Sisters)
+	}
+	if len(v.Sisters) != 1 || v.Sisters[0].ID != sv.ID || v.Sisters[0].Part != sv.Title {
+		t.Fatalf("sisters: %+v", v.Sisters)
+	}
+	x, _ := a.GetTask(sv.ID)
+	if x.Part != sv.Title || len(x.Sisters) != 1 || x.Sisters[0].ID != tv.ID {
+		t.Fatalf("follow-up view: part %q, sisters %+v", x.Part, x.Sisters)
 	}
 }
 
