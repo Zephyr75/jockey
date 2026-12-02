@@ -847,7 +847,7 @@ async function checkAgain() {
 
 /* user message: the selection colour of the side panels, no border or shadow */
 .umsg {
-  padding: 8px 20px 12px; /* as wide as the answers */
+  padding: 6px 20px 8px; /* as wide as the answers */
 }
 .ubox {
   padding: 10px 14px;
@@ -1423,7 +1423,8 @@ async function checkAgain() {
 .controls {
   display: flex;
   justify-content: flex-end;
-  padding: 6px 16px;
+  padding: 0 16px;
+  margin-bottom: -4px; /* the next message starts close under the turn's buttons */
   opacity: 0.4;
 }
 .controls:hover {
