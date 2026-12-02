@@ -66,23 +66,22 @@ watch(
   .md :deep(h1) {
     font-size: var(--fs-16);
   }
-  /* a file's entry in an Explain report (### `path`, or #### in older ones): a band, to see where one file ends and the next begins */
+  /* a file's entry in an Explain report (### `path`, or #### in older ones): a band tinted with the accent, no outline, to see where one file ends and the next begins */
   .md :deep(h3:has(> code:first-child)),
   .md :deep(h4:has(> code:first-child)) {
     margin: 30px 0 10px;
-    padding: 7px 12px;
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--accent);
-    border-radius: 6px;
-    background: var(--surface);
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
     font-size: var(--fs-13);
   }
   .md :deep(h3:has(> code:first-child) code),
   .md :deep(h4:has(> code:first-child) code) {
     padding: 0;
     background: transparent;
-    color: var(--text);
+    color: var(--accent);
     font-size: var(--fs-13);
+    font-weight: 600;
   }
   .md > :deep(:first-child) {
     margin-top: 0;

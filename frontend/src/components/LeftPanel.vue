@@ -27,6 +27,8 @@ const families = computed(() => jockey.panelFamilies().map(family))
 // first, each family folded into one row.
 const archive = computed(() => jockey.archiveEntries().map((e) => (e.family ? { ...family(e.tasks), family: true } : { key: e.key, tasks: e.tasks, family: false, name: '', tip: '' })))
 
+const archiveGroups = computed(() => jockey.archiveProjectGroups())
+
 function addProject() {
   jockey.view = 'settings'
   jockey.settingsTab = 'projects'
@@ -56,7 +58,18 @@ function addProject() {
               <div v-for="(t, i) in e.tasks" :key="t.id" class="cardw"><TaskCard :task="t" family :big="i === 0 && !t.sister" /></div>
             </div>
           </template>
-          <div v-else class="cardw"><TaskCard :task="e.tasks[0]" :project="!jockey.archiveScope" /></div>
+          <div v-else-if="jockey.archiveScope" class="cardw"><TaskCard :task="e.tasks[0]" /></div>
+        </template>
+        <!-- every project: the tasks with no sisters, folded under their project -->
+        <template v-for="g in archiveGroups" :key="g.p.id">
+          <button class="group" :aria-expanded="!jockey.isCollapsed(g.p.id)" @click="jockey.toggleCollapsed(g.p.id)">
+            <Icon :name="jockey.isCollapsed(g.p.id) ? 'folder' : 'folder-open'" />
+            <span class="name">{{ g.p.name }}</span>
+            <span class="n">{{ g.tasks.length }}</span>
+          </button>
+          <div v-if="!jockey.isCollapsed(g.p.id)" class="nest">
+            <div v-for="t in g.tasks" :key="t.id" class="cardw"><TaskCard :task="t" /></div>
+          </div>
         </template>
         <span v-if="!archive.length && jockey.groups.length" class="nothing">Nothing archived</span>
       </template>

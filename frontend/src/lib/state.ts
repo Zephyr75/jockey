@@ -486,9 +486,9 @@ class Jockey {
   }
 
   /** isCollapsed: whether a project or a sister family is folded; the
-   *  Archive's families start folded. */
+   *  Archive's families and projects start folded. */
   isCollapsed(projectId: string): boolean {
-    return this.collapsed[this.left + ':' + projectId] ?? (this.left === 'archive' && projectId.startsWith(SISTERS))
+    return this.collapsed[this.left + ':' + projectId] ?? this.left === 'archive'
   }
 
   toggleCollapsed(projectId: string) {
@@ -589,7 +589,12 @@ class Jockey {
   /** The tasks in the left panel, in display order: the sister families, then each project's
    *  (in the Archive, its entries' unfolded tasks). */
   visibleTasks(): Task[] {
-    if (this.left === 'archive') return this.archiveEntries().flatMap((e) => (e.family && this.isCollapsed(e.key) ? [] : e.tasks))
+    if (this.left === 'archive') {
+      const entries = this.archiveEntries()
+      const families = entries.filter((e) => e.family).flatMap((e) => (this.isCollapsed(e.key) ? [] : e.tasks))
+      if (this.archiveScope) return [...families, ...entries.filter((e) => !e.family).flatMap((e) => e.tasks)]
+      return [...families, ...this.archiveProjectGroups().flatMap((g) => (this.isCollapsed(g.p.id) ? [] : g.tasks))]
+    }
     const families = this.panelFamilies().filter((f) => !this.isCollapsed(this.familyKey(f[0]))).flat()
     return [...families, ...this.groups.filter((p) => !this.isCollapsed(p.id)).flatMap((p) => this.panelTasks(p.id))]
   }
@@ -615,6 +620,15 @@ class Jockey {
       .map((t) => ({ key: t.id, family: false, tasks: [t] }))
     const newest = (e: ArchiveEntry) => Math.max(...e.tasks.map(time))
     return [...families, ...singles].sort((a, b) => newest(b) - newest(a))
+  }
+
+  /** archiveProjectGroups: with every project listed, the archived tasks that
+   *  have no sisters, folded under their project (newest first); none when the
+   *  Archive is picked down to one project (its tasks are listed as they are). */
+  archiveProjectGroups(): { p: { id: string; name: string; gone: boolean }; tasks: Task[] }[] {
+    if (this.archiveScope) return []
+    const singles = this.archiveEntries().filter((e) => !e.family).map((e) => e.tasks[0])
+    return this.groups.map((p) => ({ p, tasks: singles.filter((t) => t.project === p.id) })).filter((g) => g.tasks.length)
   }
 
   moveTask(delta: number) {
@@ -719,8 +733,8 @@ class Jockey {
   }
 
   /** prBadge: the task's PR at a glance, for the left panel: its CI (label)
-   *  and where the PR stands (state: Draft, Ready, Closed, Merged, then In QA
-   *  and In Prod as the merge reaches those branches). */
+   *  and where the PR stands (state: Draft, Ready, Closed, Merged, then QA
+   *  and Prod as the merge reaches those branches). */
   prBadge(t: Task): { kind: StatusKind; label: string; state: string } | null {
     if (!t.pr) return null
     const b = new Set(t.checks.map((c) => c.bucket))
@@ -733,7 +747,7 @@ class Jockey {
           : { kind: b.size ? 'done' : 'idle', label: b.size ? 'Passed' : 'No CI' }
     if (t.prState === 'merged') {
       const at = t.release && t.release !== t.baseBranch ? t.release : ''
-      return { ...ci, kind: 'done', state: !at ? 'Merged' : /^(master|main)$/.test(at) ? 'In Prod' : at === 'qa' ? 'In QA' : 'In ' + at }
+      return { ...ci, kind: 'done', state: !at ? 'Merged' : /^(master|main)$/.test(at) ? 'Prod' : at === 'qa' ? 'QA' : at }
     }
     if (t.prState && t.prState !== 'open') return { ...ci, kind: 'idle', state: 'Closed' }
     return { ...ci, state: t.draft ? 'Draft' : 'Ready' }
@@ -985,10 +999,16 @@ class Jockey {
   }
 }
 
+/** A step named in a title's lead ("Step 3: …", "PR 2 of #123: …"): the step number in front of the name says it already. */
+const stepLead = /^\s*(?:step|PR)\s*#?\d+(?:\s+of\s+#?\d+)?\s*[:.\-–—]\s*/i
+/** How a task shows in lists, tabs and title bars: its agent-given name, else its title, after its step of the work in a family of several steps ("2 · Show the count"); a step the title names itself is not said twice. */
+export const taskName = (t: Pick<Task, 'name' | 'title'> & { step?: number }) => {
+  const name = t.name || t.title
+  if (!t.step) return name
+  const rest = name.replace(stepLead, '')
+  return `${t.step} · ${rest || name}`
+}
 /** resumeCommand continues a step's session elsewhere. */
-/** How a task shows in lists, tabs and title bars: its agent-given name, else its title. */
-/** taskName: a few words naming the task, after its step of the work in a family of sister tasks ("2 · Show the count"). */
-export const taskName = (t: Pick<Task, 'name' | 'title'> & { step?: number }) => (t.step ? `${t.step} · ` : '') + (t.name || t.title)
 export const resumeCommand = (step: Step) => `claude --resume ${step.session}`
 
 /** The prefix of a sister family's category in the left panel. */

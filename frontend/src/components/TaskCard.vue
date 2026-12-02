@@ -43,7 +43,7 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
     <span class="row wrap">
       <StatusBadge :kind="task.status.kind" :label="statusText()" :title="statusFull()" />
       <span v-if="jockey.prBadge(task)" :class="['badge', 'pr', `s-${jockey.prBadge(task)!.kind}`]" :title="prTitle(task)">
-        <Icon :name="prIcon(task)" :size="12" />#{{ task.pr }} · <span :class="{ up: ['Ready', 'In QA', 'In Prod'].includes(jockey.prBadge(task)!.state) }">{{ jockey.prBadge(task)!.state }}</span>
+        <Icon :name="prIcon(task)" :size="12" />#{{ task.pr }} · <span :class="{ up: ['Ready', 'QA', 'Prod'].includes(jockey.prBadge(task)!.state) }">{{ jockey.prBadge(task)!.state }}</span>
       </span>
     </span>
   </button>
@@ -91,7 +91,7 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
   gap: 5px;
   margin-left: auto;
 }
-/* Ready, In QA and In Prod stand out from a Draft, which stays muted */
+/* Ready, QA and Prod stand out from a Draft, which stays muted */
 .pr .up {
   color: var(--done);
 }

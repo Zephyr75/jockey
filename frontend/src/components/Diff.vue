@@ -203,7 +203,7 @@ const hi = computed(() => Math.max(anchor.value, end.value))
 const selected = (i: number) => anchor.value >= 0 && i >= lo.value && i <= hi.value
 const lineRow = (r: Row) => r.kind === 'add' || r.kind === 'del' || r.kind === 'ctx'
 // A line's selection classes: in it, its first, its last.
-const marks = (i: number) => (selected(i) ? { sel: true, 'sel-top': i === lo.value, 'sel-end': i === hi.value } : {})
+const marks = (i: number) => (selected(i) ? { sel: true, 'sel-top': i === lo.value, 'sel-end': i === hi.value && editing.value !== 'new' } : {}) // with the editor open the line goes on through it
 
 function focus() {
   void nextTick(() => box.value?.[0]?.focus())
@@ -334,13 +334,28 @@ const span = (n: Note) => (n.from === n.to ? `line ${n.to}` : `lines ${n.from}â€
               </td>
             </tr>
           </template>
-          <tr v-if="editing === 'new' && u.idx.includes(hi)" class="note-row">
-            <td :colspan="cols">
+          <!-- the new comment's editor: the selection's tint and its blue line go on through it, in the same columns -->
+          <tr v-if="editing === 'new' && u.idx.includes(hi) && !split" class="ed-row sel sel-end" :class="rows[hi].kind">
+            <td class="ln"></td>
+            <td class="gut"></td>
+            <td class="code ed">
               <div class="editor">
                 <textarea ref="box" v-model="draft" rows="3" class="area" data-own-escape placeholder="What should change here?" @keydown="key"></textarea>
                 <div class="bar"><span class="hint">Drag the + for several lines</span><button class="b" @click="cancel">Cancel</button><button class="b on" :disabled="!draft.trim()" @click="save">Comment</button></div>
               </div>
             </td>
+          </tr>
+          <tr v-else-if="editing === 'new' && u.idx.includes(hi)" class="ed-row srow">
+            <td v-if="rows[hi].kind !== 'del'" class="blank l" colspan="3"></td>
+            <td class="ln" :class="[rows[hi].kind === 'del' ? 'l' : 'r', rows[hi].kind]"></td>
+            <td class="gut sel sel-end" :class="rows[hi].kind"></td>
+            <td class="code ed" :class="rows[hi].kind">
+              <div class="editor">
+                <textarea ref="box" v-model="draft" rows="3" class="area" data-own-escape placeholder="What should change here?" @keydown="key"></textarea>
+                <div class="bar"><span class="hint">Drag the + for several lines</span><button class="b" @click="cancel">Cancel</button><button class="b on" :disabled="!draft.trim()" @click="save">Comment</button></div>
+              </div>
+            </td>
+            <td v-if="rows[hi].kind === 'del'" class="blank r" colspan="3"></td>
           </tr>
         </template>
         <tr v-for="n in placed.lost" :key="n.id" class="note-row">
@@ -488,6 +503,16 @@ tr:hover .add-note,
   bottom: 4px;
   border-bottom-left-radius: 2px;
   border-bottom-right-radius: 2px;
+}
+/* the editor of a comment on added or removed lines has their green or red, not the selection's blue tint; the blue line stays in the gutter */
+.ed-row td,
+.ed-row td.sel {
+  box-shadow: none;
+}
+.ed-row .code.ed {
+  padding: 6px 12px 8px 4px;
+  font-family: var(--ui-font);
+  white-space: normal;
 }
 .note-row td {
   padding: 4px 12px 6px 60px;
