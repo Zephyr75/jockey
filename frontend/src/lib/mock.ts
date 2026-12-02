@@ -73,7 +73,7 @@ interface Fx {
   diff?: [string, string][]; changes?: string[]; findings?: string[]; copilot?: string[]; options?: boolean // the plan lists options
 }
 interface MockStep { key: string; agent: string; n: number; state: Step['state']; guide?: string; session: string; sha?: string; verdict?: string; manual?: boolean }
-interface MockTask { feedback?: Feedback[]; rejected?: Task['rejected']; sisterOf?: string[]; sister?: boolean; part?: string; offers?: SisterOffer[]; notes?: Note[]; todos?: Todo[]; labels?: string[]; draft?: boolean; checks?: CICheck[]; id: string; project: string; issue: string; slug: string; title: string; description: string; branch?: string; archived?: boolean; pr?: number; prState?: string; release?: string; archivedOn?: string; steps: MockStep[]; fx: Fx; removed?: boolean }
+interface MockTask { step?: number; feedback?: Feedback[]; rejected?: Task['rejected']; sisterOf?: string[]; sister?: boolean; part?: string; offers?: SisterOffer[]; notes?: Note[]; todos?: Todo[]; labels?: string[]; draft?: boolean; checks?: CICheck[]; id: string; project: string; issue: string; slug: string; title: string; description: string; branch?: string; archived?: boolean; pr?: number; prState?: string; release?: string; archivedOn?: string; steps: MockStep[]; fx: Fx; removed?: boolean }
 
 const RUNS = 'https://github.com/pony-org/pony-infra/actions/runs'
 function fb(id: string, author: string, path: string, line: number, body: string, more: Partial<Feedback> = {}): Feedback {
@@ -83,9 +83,9 @@ function fb(id: string, author: string, path: string, line: number, body: string
 const T: MockTask[] = [
   { id: 'core:4356', project: 'core', issue: '4356', slug: '4356', title: 'Retry BLE unlock on flaky connections', description: '',
     offers: [
-      { repo: 'okai-tcp-server', key: 'okai-tcp-server', project: '', scope: 'Echo the retry attempt in the unlock ack, so the backend can tell retries apart.', part: 'echoes the attempt in the unlock ack' },
-      { repo: 'infra', key: 'infra', project: 'infra', scope: 'Raise the BLE gateway timeout to cover three retries.', part: 'raises the gateway timeout for the retries' },
-      { repo: 'core', key: 'core: PR 2 of #4356: show the retry count in the app', project: 'core', scope: '**PR 2 of #4356: show the retry count in the app.**', part: 'PR 2 of #4356: show the retry count in the app' },
+      { repo: 'okai-tcp-server', key: 'okai-tcp-server', project: '', scope: 'Echo the retry attempt in the unlock ack, so the backend can tell retries apart.', part: 'echoes the attempt in the unlock ack', step: 1 },
+      { repo: 'infra', key: 'infra', project: 'infra', scope: 'Raise the BLE gateway timeout to cover three retries.', part: 'raises the gateway timeout for the retries', step: 1 },
+      { repo: 'core', key: 'core: PR 2 of #4356: show the retry count in the app', project: 'core', scope: '**PR 2 of #4356: show the retry count in the app.**', part: 'PR 2 of #4356: show the retry count in the app', step: 2 },
     ],
     fx: { goal: 'Unlock requests fail on scooters with older BLE firmware when the first connection attempt drops. Add bounded retries with backoff before surfacing an error to the rider.',
       files: ['internal/unlock/ble.go', 'internal/unlock/retry.go', 'internal/unlock/ble_test.go'], grep: 'UnlockVehicle', test: 'go test ./internal/unlock/...', testOut: 'ok   pony-core/internal/unlock   1.84s',
@@ -99,7 +99,7 @@ const T: MockTask[] = [
       { key: 'review-1', agent: 'review', n: 1, state: 'done', sha: 'b7c41d9', verdict: 'failed', session: 'c83f0e55' },
       { key: 'impl-2', agent: 'impl', n: 2, state: 'running', guide: 'keep the retry budget configurable, default 3', session: '7f3c91d4' },
     ] },
-  { sisterOf: ['rider:1188'], part: 'makes per-minute ceiling rounding the single rule', id: 'core:4361', project: 'core', issue: '4361', slug: '4361', title: 'Per-minute pricing rounding', description: 'Keep the per-minute rule identical to the B2B tariff.',
+  { sisterOf: ['rider:1188'], todos: [{ id: 'r1', text: 'Deploy pony-core 4361, then check the rounding on the pricing dashboard', done: false, auto: true, num: '1' }, { id: 'r2', text: 'Release pony-rider-app 1188 once core is live', done: false, auto: true, num: '2' }, { id: 'r3', text: 'Ask support to retest the per-minute invoices', done: false }], part: 'makes per-minute ceiling rounding the single rule', id: 'core:4361', project: 'core', issue: '4361', slug: '4361', title: 'Per-minute pricing rounding', description: 'Keep the per-minute rule identical to the B2B tariff.',
     fx: { goal: 'Ride prices are rounded per second in one code path and per minute in another. Make per-minute ceiling rounding the single rule.',
       files: ['internal/pricing/minute.go', 'internal/pricing/minute_test.go'], grep: 'RoundDuration', test: 'go test ./internal/pricing/...', testOut: 'ok   pony-core/internal/pricing   0.62s',
       flow: ['Ride ends', 'Compute duration', 'Ceil to minute', 'Apply tariff'], diff: [['-', '\tsecs := d.Seconds()'], ['+', '\tmins := decimal.NewFromFloat(d.Minutes()).Ceil()']],
@@ -119,7 +119,7 @@ const T: MockTask[] = [
     ] },
   { id: 'core:local-heatmap', project: 'core', issue: '', slug: 'local-heatmap', title: 'Fleet rebalancing heatmap endpoint',
     description: 'Add GET /fleet/heatmap returning vehicle density per H3 cell for the ops dashboard.', fx: {}, steps: [] },
-  { sisterOf: ['core:4361'], sister: true, part: 'shows the attempt count in the unlock sheet', id: 'rider:1188', project: 'rider', issue: '1188', slug: '1188', title: 'Show unlock retry progress in the app', description: '',
+  { sisterOf: ['core:4361'], sister: true, step: 2, part: 'shows the attempt count in the unlock sheet', id: 'rider:1188', project: 'rider', issue: '1188', slug: '1188', title: 'Show unlock retry progress in the app', description: '',
     fx: { goal: 'When the backend retries a BLE unlock, the rider sees nothing for up to 6 seconds. Show the attempt count in the unlock sheet.', files: ['src/unlock/UnlockSheet.tsx', 'src/unlock/useUnlock.ts'],
       grep: 'useUnlock', test: 'pnpm test unlock', testOut: 'Tests  12 passed', flow: ['Tap unlock', 'Show progress sheet', 'Retry event from API', 'Update attempt count', 'Success or error state'] },
     steps: [{ key: 'plan-1', agent: 'plan', n: 1, state: 'idle', session: '6e0d1f93' }] },
@@ -289,10 +289,10 @@ function derive(t: MockTask): Task {
   return {
     id: t.id, project: t.project, slug: t.slug, issue: t.issue, title: t.title, name: NAMES[t.id] ?? '', description: t.description, createdAt: '',
     archived: !!t.archived, archivedAt: t.archivedOn ?? '', pr: t.pr ?? 0, prUrl: t.pr ? `https://github.com/pony-org/${t.project}/pull/${t.pr}` : '', prState: t.prState ?? '', release: t.release ?? '', stages: t.prState === 'merged' ? ['qa', 'main'] : [], worktreeRemoved: !!t.removed,
-    projectName: p.name, repo: p.repo, issueRepo: '', sister: !!t.sister, sisters: (t.sisterOf ?? []).map((id) => ({ id, project: proj(find(id).project).name, part: find(id).part ?? '' })), part: t.part ?? '', baseBranch: p.baseBranch, worktree: `${p.path}/.worktrees/${t.slug}`, worktreeRel: `.worktrees/${t.slug}`,
+    projectName: p.name, repo: p.repo, issueRepo: '', sister: !!t.sister, sisters: (t.sisterOf ?? []).map((id) => ({ id, project: proj(find(id).project).name, part: find(id).part ?? '', step: find(id).step ?? 1 })).sort((a, b) => a.step - b.step), part: t.part ?? '', step: t.sisterOf?.length && [t, ...t.sisterOf.map(find)].some((x) => (x.step ?? 1) !== (t.step ?? 1)) ? (t.step ?? 1) : 0, baseBranch: p.baseBranch, worktree: `${p.path}/.worktrees/${t.slug}`, worktreeRel: `.worktrees/${t.slug}`,
     branch: t.branch ?? 'ar-' + t.slug, runDir: `~/.jockey/runs/${p.name}/${t.slug}`,
     source: t.issue && t.description ? `GitHub issue #${t.issue} + description · ${p.repo}` : t.issue ? `GitHub issue #${t.issue} · ${p.repo}` : 'LOCAL · description only, no GitHub issue',
-    status, steps, next, projectGone: !projects.some((x) => x.id === t.project), checks: t.checks ?? [], labels: t.labels ?? [], draft: t.draft ?? false, conflicting: false, feedback: t.feedback ?? [], rejected: t.rejected ?? {}, behind: 0, notes: t.notes ?? [], todos: t.todos ?? [],
+    status, steps, next, projectGone: !projects.some((x) => x.id === t.project), checks: t.checks ?? [], labels: t.labels ?? [], draft: t.draft ?? false, conflicting: false, feedback: t.feedback ?? [], rejected: t.rejected ?? {}, behind: 0, notes: t.notes ?? [], todos: t.todos ?? T.find((y) => y.todos?.length && (y.sisterOf?.includes(t.id) || t.sisterOf?.includes(y.id)))?.todos ?? [],
   }
 }
 
@@ -600,7 +600,7 @@ export const api: Api = {
   GetSettings: () => ok(settings),
   SaveAgents: (a) => { settings.agents = a; agents.splice(0, agents.length, ...a); emit('settings:changed', settings); T.forEach(changed); return ok(undefined) },
   SetNotes: (id, notes) => { const t = find(id); t.notes = notes; changed(t); return ok(undefined) },
-  SetTodos: (id, todos) => { if (!id) { others = todos; emit('todos:changed', others); return ok(undefined) } const t = find(id); t.todos = todos; changed(t); return ok(undefined) },
+  SetTodos: (id, todos) => { if (!id) { others = todos; emit('todos:changed', others); return ok(undefined) } const t = find(id); for (const x of [t, ...T.filter((y) => y.sisterOf?.includes(t.id) || t.sisterOf?.includes(y.id))]) { x.todos = todos; changed(x) } return ok(undefined) },
   SetPrompt: (id, text) => { const p = settings.prompts.find((x) => x.id === id); if (p) p.text = text || p.default; emit('settings:changed', settings); return ok(undefined) },
   AgentContext: (a) => ok([
     { title: 'System prompt', where: "Appended to Claude Code's own system prompt", text: '# Jockey step\n- task: core:1234 (Example task), project core\n\n# Writing\n- Mark each claim you have not verified.' },

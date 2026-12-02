@@ -8,7 +8,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { api, errorText } from '../lib/api'
 import { jockey, resumeCommand } from '../lib/state'
 import { render, renderInline } from '../lib/markdown'
-import { backgroundTasks, entries, toolView, diffStat, questions, todos, response, rawInput, commands, terminalCommand, commandFailure, commandLabel, type ToolCall } from '../lib/chat'
+import { backgroundTasks, entries, toolView, diffStat, questions, todos, response, rawInput, commands, terminalCommand, commandFailure, commandLabel, type Entry, type ToolCall } from '../lib/chat'
 import type { ChatItem, SessionStatus, Skill, Step } from '../lib/types'
 import Icon from './ui/Icon.vue'
 import Diff from './Diff.vue'
@@ -32,6 +32,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let seq = 0
 const thread = ref<HTMLDivElement>()
 const open = ref<Record<string, boolean>>({}) // tool cards opened or closed by a click
+const gopen = ref<Record<string, boolean>>({}) // groups of commands opened or closed by a click
 
 async function load(id: string, mine: number) {
   try {
@@ -66,6 +67,7 @@ function start(id: string) {
   trust.value = ''
   suggestion.value = ''
   open.value = {}
+  gopen.value = {}
   void load(id, seq)
 }
 watch(() => props.step.id, start, { immediate: true })
@@ -93,6 +95,55 @@ const marks = computed<Mark[]>(() =>
 )
 const html = (text: string) => render(text, { task: props.step.taskId, dark: jockey.dark })
 const view = (t: ToolCall) => toolView(t.call, task.value?.worktree ?? '', task.value?.runDir ?? '')
+
+// Three or more calls in a row (reads, thinking, edits, commands) fold into one
+// line saying what Claude did; the one that is still running starts unfolded.
+// A tool that waits for an answer or approval is never folded.
+type Row = (Entry & { grouped?: boolean }) | { kind: 'group'; id: string; summary: string; open: boolean; failed: boolean; live: boolean }
+const groupable = (e: Entry) => (e.kind === 'tool' && !confirming(e.tool) && view(e.tool).body !== 'question') || (e.kind === 'item' && e.item.kind === 'thinking')
+function summary(run: Entry[]) {
+  let read = 0
+  let edit = 0
+  let ran = 0
+  let other = 0
+  for (const e of run) {
+    if (e.kind !== 'tool') continue
+    const v = view(e.tool)
+    if (v.body === 'diff') edit++
+    else if (v.body === 'command') ran++
+    else if (v.icon === 'search' || v.icon === 'globe') read++
+    else other++
+  }
+  const parts = [read && `read ${read}`, edit && `edited ${edit}`, ran && `ran ${ran} command${ran > 1 ? 's' : ''}`, other && `used ${other} other tool${other > 1 ? 's' : ''}`].filter(Boolean) as string[]
+  const text = parts.join(', ') || 'thinking'
+  return text[0].toUpperCase() + text.slice(1)
+}
+const rows = computed<Row[]>(() => {
+  const all = list.value
+  // the runs of three or more groupable entries, as [from, to)
+  const runs: [number, number][] = []
+  for (let i = 0; i < all.length; ) {
+    let j = i
+    while (j < all.length && groupable(all[j])) j++
+    if (j - i >= 3) runs.push([i, j])
+    i = Math.max(j, i + 1)
+  }
+  const out: Row[] = []
+  let at = 0
+  runs.forEach(([from, to], n) => {
+    out.push(...all.slice(at, from))
+    const run = all.slice(from, to)
+    const id = 'g' + run[0].id
+    const live = n === runs.length - 1 && running.value && !approval.value && !asking.value // the last run, while Claude works
+    const isOpen = gopen.value[id] ?? live
+    out.push({ kind: 'group', id, summary: summary(run), open: isOpen, live: live && run.some((e) => e.kind === 'tool' && busy(e.tool)), failed: run.some((e) => e.kind === 'tool' && !!e.tool.result?.isError) })
+    if (isOpen) for (const e of run) out.push({ ...e, grouped: true })
+    at = to
+  })
+  out.push(...all.slice(at))
+  return out
+})
+const toggleGroup = (g: { id: string; open: boolean }) => (gopen.value[g.id] = !g.open)
 
 // Everything starts folded, to read the answers at a glance; a click unfolds.
 const isOpen = (id: string) => !!open.value[id]
@@ -476,9 +527,19 @@ async function checkAgain() {
         <div class="inner">
           <p v-if="loaded && !found && !trust" class="empty">Claude Code has not saved this session's conversation yet. It shows here as soon as Claude starts.</p>
 
-          <template v-for="e in list" :key="e.id">
+          <template v-for="e in rows" :key="e.id">
+            <!-- a run of calls folded into one line: what Claude did -->
+            <div v-if="e.kind === 'group'" class="tool grp">
+              <button class="lrow" :aria-expanded="e.open" @click="toggleGroup(e)">
+                <Icon :name="e.open ? 'chevron' : 'chevron-right'" :size="12" class="ico" />
+                <span class="ttl">{{ e.summary }}</span>
+                <Icon v-if="e.live" name="spinner" :size="13" class="spin" />
+                <Icon v-else-if="e.failed" name="close" :size="13" class="bad" />
+              </button>
+            </div>
+
             <!-- a command: a quiet line, what it does and under it how it went; the command and its output unfold -->
-            <div v-if="e.kind === 'tool' && view(e.tool).body === 'command'" class="tool cmd">
+            <div v-else-if="e.kind === 'tool' && view(e.tool).body === 'command'" class="tool cmd" :class="{ gm: e.grouped }">
               <button class="lrow" :aria-expanded="isOpen(e.id) || confirming(e.tool)" @click="toggle(e.id)">
                 <Icon name="run" :size="14" class="ico" />
                 <span class="ttl" :title="String(e.tool.call.input?.command ?? '')">{{ commandLabel(e.tool.call.input) }}</span>
@@ -501,7 +562,7 @@ async function checkAgain() {
             </div>
 
             <!-- an edit (or a tool waiting for approval): a card, its header the title -->
-            <div v-else-if="e.kind === 'tool' && (view(e.tool).card || confirming(e.tool))" class="card" :class="{ failed: e.tool.result?.isError, quiet: !confirming(e.tool) }">
+            <div v-else-if="e.kind === 'tool' && (view(e.tool).card || confirming(e.tool))" class="card" :class="{ failed: e.tool.result?.isError, quiet: !confirming(e.tool), gm: e.grouped }">
               <button class="chead" :aria-expanded="isOpen(e.id) || confirming(e.tool)" @click="toggle(e.id)">
                 <Icon :name="view(e.tool).icon" :size="14" class="ico" />
                 <span class="ttl" v-html="title(e.tool)"></span>
@@ -519,7 +580,7 @@ async function checkAgain() {
                   <div v-for="(q, i) in questions(e.tool.call)" :key="i" class="qblock">
                     <div class="qq"><span v-if="q.header" class="qh">{{ q.header }}</span>{{ q.question }}<span v-if="q.multi" class="muted"> (pick any)</span></div>
                     <button v-for="(o, k) in q.options" :key="o.label" class="opt" :class="{ on: picked(i, k + 1) }" @click="pickOption(i, k + 1, q.multi)">
-                      <span :class="q.multi ? 'box' : 'radio'"></span>
+                      <span :class="q.multi ? 'box' : 'radio'"><Icon v-if="q.multi && picked(i, k + 1)" name="check" :size="10" :stroke="3" /></span>
                       <span class="ol"><b>{{ o.label }}</b><span v-if="o.description" class="muted">{{ o.description }}</span></span>
                     </button>
                     <input v-if="!q.multi" v-model="typed[i]" class="other" :class="{ on: !!typed[i]?.trim() }" placeholder="Or type your own answer" data-own-escape @focus="picks[i] = []" />
@@ -547,7 +608,7 @@ async function checkAgain() {
             </div>
 
             <!-- any other tool: a muted line; unfolded, its raw input and output on a left rule -->
-            <div v-else-if="e.kind === 'tool'" class="tool">
+            <div v-else-if="e.kind === 'tool'" class="tool" :class="{ gm: e.grouped }">
               <button class="lrow" :aria-expanded="isOpen(e.id)" @click="toggle(e.id)">
                 <Icon :name="view(e.tool).icon" :size="14" class="ico" />
                 <span class="ttl" v-html="title(e.tool)"></span>
@@ -576,7 +637,7 @@ async function checkAgain() {
 
             <!-- Claude's answer -->
             <div v-else-if="e.kind === 'item' && e.item.kind === 'text'" class="amsg md" v-html="html(e.item.text)"></div>
-            <div v-else-if="e.kind === 'item' && e.item.kind === 'thinking'" class="amsg">
+            <div v-else-if="e.kind === 'item' && e.item.kind === 'thinking'" class="amsg" :class="{ gm: e.grouped }">
               <button class="lrow" :aria-expanded="isOpen(e.id)" @click="toggle(e.id)">
                 <Icon name="think" :size="14" class="ico" /><span class="ttl">Thinking</span>
               </button>
@@ -1167,8 +1228,7 @@ async function checkAgain() {
   background: var(--hover);
 }
 .opt.on {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: var(--sel);
 }
 .opt .ol {
   display: flex;
@@ -1178,34 +1238,56 @@ async function checkAgain() {
 .opt .radio,
 .opt .box {
   flex: none;
-  width: 12px;
-  height: 12px;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
   margin-top: 2px;
   border: 1px solid var(--muted);
   border-radius: 50%;
+  color: var(--button-text);
 }
 .opt .box {
   border-radius: 3px;
 }
-.opt.on .radio,
-.opt.on .box {
+.opt.on .radio {
   border-color: var(--accent);
   background: var(--accent);
-  box-shadow: inset 0 0 0 2px var(--elev);
+  box-shadow: inset 0 0 0 2px var(--sel);
 }
+.opt.on .box {
+  border-color: var(--button);
+  background: var(--button);
+}
+/* the typed answer: a filled chip, a ring when it has text or the focus */
 .other {
   height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--card-border);
+  margin: 2px 0 0 23px;
+  padding: 0 10px;
+  border: 0;
   border-radius: 6px;
-  background: transparent;
+  background: var(--chip);
   color: var(--text);
   font-size: var(--fs-12-5);
   outline: 0;
 }
+.other::placeholder {
+  color: var(--faint);
+}
 .other.on,
 .other:focus {
-  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* a folded run of calls: its rows unfold under it on a thin left rule */
+.grp .lrow .ico {
+  color: var(--faint);
+}
+.tool.gm,
+.card.gm,
+.amsg.gm {
+  margin: 0 20px 0 26px;
+  padding: 3px 0 3px 12px;
+  border-left: 1px solid var(--border);
 }
 .trust {
   display: flex;

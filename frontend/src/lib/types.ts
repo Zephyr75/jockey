@@ -239,6 +239,7 @@ export interface SisterOffer {
   scope: string
   part: string // its line in the plan's overview
   project: string
+  step: number // the step of the work it belongs to
 }
 
 export interface Next {
@@ -257,7 +258,8 @@ export interface Task {
   issue: string
   issueRepo: string // the repository holding the issue, when not the project's (a sister task)
   sister: boolean // created as a sister task; the family's task without it started the others
-  sisters: { id: string; project: string; part: string }[] // tasks for the other repositories of the same work, with what each does
+  sisters: { id: string; project: string; part: string; step: number }[] // tasks for the other repositories of the same work, with what each does and its step
+  step: number // its step of the work, in a family of sister tasks (0 for a task alone): its name starts with it
   part: string // what this task's part of the work does, in a line
   title: string // the issue's title, else the description's first line
   name: string // a few words an agent picked to name the task in lists; '' until then (see taskName)
@@ -399,6 +401,8 @@ export interface Todo {
   text: string
   done: boolean
   urgent?: boolean
+  auto?: boolean // written by the Rollout agent: its next run replaces it, keeping what was ticked
+  num?: string // the order the Rollout agent gave it (1, 2, 3a…)
 }
 
 /** One part of what an agent's session gets (Settings > Agents > Preview full context). */

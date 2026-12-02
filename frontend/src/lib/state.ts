@@ -565,7 +565,8 @@ class Jockey {
       if (!ids || seen.has(ids)) continue
       seen.add(ids)
       const members = listed.filter((x) => ids.includes(x.id))
-      out.push(members.sort((a, b) => Number(a.sister) - Number(b.sister) || -this.newest(a, b)))
+      // by step, the task that started the work first within its step
+      out.push(members.sort((a, b) => (a.step || 1) - (b.step || 1) || Number(a.sister) - Number(b.sister) || -this.newest(a, b)))
     }
     return out
   }
@@ -789,9 +790,9 @@ class Jockey {
     await this.attempt('Could not save the comments', () => api.SetNotes(t.id, JSON.parse(JSON.stringify(notes))))
   }
 
-  /** setTodos saves a task's todo list, or Others when task is null. */
+  /** setTodos saves a task's todo list (shared with its sister tasks), or Others when task is null. */
   async setTodos(t: Task | null, todos: Todo[]) {
-    if (t) t.todos = todos
+    if (t) for (const id of this.sisterGroups.get(t.id) ?? [t.id]) { const x = this.task(id); if (x) x.todos = todos } // sister tasks share one list
     else this.todos = todos
     await this.attempt('Could not save the todos', () => api.SetTodos(t?.id ?? '', JSON.parse(JSON.stringify(todos))))
   }
@@ -986,7 +987,8 @@ class Jockey {
 
 /** resumeCommand continues a step's session elsewhere. */
 /** How a task shows in lists, tabs and title bars: its agent-given name, else its title. */
-export const taskName = (t: Pick<Task, 'name' | 'title'>) => t.name || t.title
+/** taskName: a few words naming the task, after its step of the work in a family of sister tasks ("2 · Show the count"). */
+export const taskName = (t: Pick<Task, 'name' | 'title'> & { step?: number }) => (t.step ? `${t.step} · ` : '') + (t.name || t.title)
 export const resumeCommand = (step: Step) => `claude --resume ${step.session}`
 
 /** The prefix of a sister family's category in the left panel. */

@@ -83,6 +83,7 @@ type TaskView struct {
 	Labels      []string             `json:"labels"`      // labels of the open PR
 	Sisters     []SisterRef          `json:"sisters"`     // tasks for the other repositories of the same work
 	Part        string               `json:"part"`        // what this task's part of the work does, in a line (see Sisters)
+	Step        int                  `json:"step"`        // its step of the work, in a family of sister tasks (0 for a task alone): its name starts with it
 	Draft       bool                 `json:"draft"`       // the open PR is a draft (jockey opens them so)
 	Conflicting bool                 `json:"conflicting"` // the open PR conflicts with its base: GitHub runs no checks
 	Feedback    []github.Feedback    `json:"feedback"`    // review threads (resolved ones too) and reviews of the open PR
@@ -269,9 +270,13 @@ func (a *App) viewOf(t store.Task, light bool) (TaskView, error) {
 			return partOf(parts, a.projectOf(x), x.Title)
 		}
 		v.Part = partIn(t)
-		for _, x := range sis {
-			v.Sisters = append(v.Sisters, SisterRef{ID: x.ID, Project: a.projectOf(x).Name, Part: partIn(x)})
+		if a.manySteps(t, sis) {
+			v.Step = a.stepOf(t) // a single step needs no number
 		}
+		for _, x := range sis {
+			v.Sisters = append(v.Sisters, SisterRef{ID: x.ID, Project: a.projectOf(x).Name, Part: partIn(x), Step: a.stepOf(x)})
+		}
+		slices.SortStableFunc(v.Sisters, func(x, y SisterRef) int { return x.Step - y.Step })
 		for i, o := range v.Next.Sisters {
 			if v.Next.Sisters[i].Part = parts[strings.ToLower(o.Repo)]; sameRepo(o) || v.Next.Sisters[i].Part == "" {
 				v.Next.Sisters[i].Part = offerTitle(o.Scope)

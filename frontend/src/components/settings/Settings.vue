@@ -161,13 +161,14 @@ const short = computed(() => dir.value.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/,
   .col :deep(.card) {
     border-radius: 10px;
     background: color-mix(in srgb, var(--surface) 45%, transparent);
-    overflow: hidden;
+    /* no overflow clipping: a dropdown inside a card must be free to leave it, so the grey header rounds its own corners */
   }
   .col :deep(.card > .head) {
     display: flex;
     flex-direction: column;
     gap: 1px;
     padding: 8px 14px;
+    border-radius: 10px 10px 0 0;
     background: var(--surface);
   }
   .col :deep(.card > .head b) {

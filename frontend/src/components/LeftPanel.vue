@@ -8,10 +8,6 @@ import NextStep from './NextStep.vue'
 import Splitter from './ui/Splitter.vue'
 import type { Task } from '../lib/types'
 
-const counts = computed(() => ({
-  active: jockey.tasks.filter((t) => !t.archived).length,
-  archived: jockey.tasks.filter((t) => t.archived).length,
-}))
 const groups = computed(() => jockey.groups.map((p) => ({ p, tasks: jockey.panelTasks(p.id) })).filter((g) => g.tasks.length))
 
 // A sister family's category, named after its big sister (even when only
@@ -20,7 +16,7 @@ function family(tasks: Task[]) {
   // Every task of the family, archived ones included.
   const all = (jockey.sisterGroups.get(tasks[0].id) ?? []).map((id) => jockey.task(id)).filter((t): t is Task => !!t)
   const big = all.find((t) => !t.sister) ?? tasks[0]
-  return { key: jockey.familyKey(tasks[0]), tasks, name: taskName(big), tip: 'Sister tasks in ' + all.map((t) => t.projectName).join(', ') }
+  return { key: jockey.familyKey(tasks[0]), tasks, name: taskName({ name: big.name, title: big.title }), tip: 'Sister tasks in ' + all.map((t) => t.projectName).join(', ') }
 }
 
 // Tasks: sister families first, each in its own category; single tasks
@@ -41,8 +37,8 @@ function addProject() {
   <aside :style="{ width: jockey.leftWidth + 'px' }">
     <Splitter side="left" />
     <div class="tabs" role="tablist">
-      <button role="tab" :aria-selected="jockey.left === 'tasks'" :class="{ on: jockey.left === 'tasks' }" @click="jockey.left = 'tasks'">Tasks <span class="count">{{ counts.active }}</span></button>
-      <button role="tab" :aria-selected="jockey.left === 'archive'" :class="{ on: jockey.left === 'archive' }" @click="jockey.left = 'archive'">Archive <span class="count">{{ counts.archived }}</span></button>
+      <button role="tab" :aria-selected="jockey.left === 'tasks'" :class="{ on: jockey.left === 'tasks' }" @click="jockey.left = 'tasks'">Tasks</button>
+      <button role="tab" :aria-selected="jockey.left === 'archive'" :class="{ on: jockey.left === 'archive' }" @click="jockey.left = 'archive'">Archive</button>
     </div>
 
     <ArchivePicker v-if="jockey.left === 'archive' && jockey.groups.length" />

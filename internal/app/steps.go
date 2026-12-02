@@ -102,7 +102,10 @@ func (a *App) stepBlock(l launch, runDir, wt string) string {
 	}
 	for _, x := range a.sisters(l.task.ID) {
 		xp := a.projectOf(x)
-		d.Sisters = append(d.Sisters, sisterData{ID: x.ID, Project: xp.Name, Worktree: worktreePath(xp, x), RunDir: a.runDir(xp, x)})
+		d.Sisters = append(d.Sisters, sisterData{ID: x.ID, Project: xp.Name, Worktree: worktreePath(xp, x), RunDir: a.runDir(xp, x), Step: a.stepOf(x)})
+	}
+	if sis := a.sisters(l.task.ID); a.manySteps(l.task, sis) {
+		d.TaskStep = a.stepOf(l.task) // only when the work has several steps
 	}
 	// The steps so far, so the agent knows which artifacts are new to it and
 	// why it runs: Next step starts it without guidance after a failure.
@@ -151,13 +154,17 @@ type blockData struct {
 	OtherRepo, Sister, Rerun    bool
 	SHA, Worktree, Branch, Base string
 	Sisters                     []sisterData
+	TaskStep                    int // its step of the work, when it has sister tasks
 	Steps                       []stepData
 	Follows                     *followData
 	RunDir, Artifact, PRURL     string
 	PR                          int
 }
 
-type sisterData struct{ ID, Project, Worktree, RunDir string }
+type sisterData struct {
+	ID, Project, Worktree, RunDir string
+	Step                          int
+}
 
 type stepData struct{ Name, Outcome, Files, Guidance string }
 
@@ -776,6 +783,9 @@ func (a *App) complete(stepID string) {
 	}()
 }
 
+// rolloutID is the agent that writes the family's rollout todos.
+const rolloutID = "rollout"
+
 func (a *App) afterDone(s store.Step) {
 	t, err := a.db.Task(s.TaskID)
 	if err != nil {
@@ -793,6 +803,9 @@ func (a *App) afterDone(s store.Step) {
 	}
 	// Agents commit, push and open the PR themselves: jockey only notices.
 	a.recordCommit(t, s)
+	if s.Agent == rolloutID {
+		a.importRollout(t, s) // its todos join the family's list
+	}
 	if t = a.findPR(t); t.PRNumber > 0 {
 		go a.pollPRs()
 	}

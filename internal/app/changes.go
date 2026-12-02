@@ -180,8 +180,8 @@ func (a *App) stepChanges(stepID string) (Changes, error) {
 	return out, nil
 }
 
-// fullChanges is the whole work's changes: the task's branch and those of its
-// sister tasks, by repository, each file tagged with its repository and task.
+// fullChanges is the changes of the whole step the task belongs to: its branch and those of its
+// sister tasks of the same step, by repository, each file tagged with its repository and task.
 func (a *App) fullChanges(t store.Task) (Changes, error) {
 	out, err := a.branchChanges(a.projectOf(t), t)
 	tag := func(c *Changes, x store.Task) {
@@ -194,6 +194,9 @@ func (a *App) fullChanges(t store.Task) (Changes, error) {
 		return out, err
 	}
 	for _, x := range a.sisters(t.ID) {
+		if a.stepOf(x) != a.stepOf(t) {
+			continue // the changes of another step are in that step's tasks
+		}
 		c, err := a.branchChanges(a.projectOf(x), x)
 		if err != nil {
 			continue // a sister whose branch is gone adds nothing

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"jockey/internal/settings"
@@ -26,6 +27,7 @@ type SisterOffer struct {
 	Scope   string `json:"scope"`   // what that part covers
 	Project string `json:"project"` // the jockey project for it; "" when not added yet
 	Part    string `json:"part"`    // its line in the plan's Parts overview, else the start of Scope
+	Step    int    `json:"step"`    // the step of the work it belongs to: parts of a step ship together, later steps after earlier ones
 	From    string `json:"-"`       // the artifact that asks for it
 }
 
@@ -34,6 +36,7 @@ type SisterRef struct {
 	ID      string `json:"id"`
 	Project string `json:"project"` // its project's name
 	Part    string `json:"part"`    // what its part of the work does, in a line
+	Step    int    `json:"step"`    // its step of the work
 }
 
 var sisterHeading = regexp.MustCompile(`(?mi)^(#{1,6})\s*(?:sister tasks|other repositories)\s*$`)
@@ -313,6 +316,14 @@ func (a *App) sisterOffers(t store.Task, steps []StepView, agents []settings.Age
 			if o.Project != "" && o.Project == t.Project {
 				o.Key = o.Repo + ": " + offerTitle(o.Scope) // a follow-up in the task's repository: several can share it
 			}
+			// The plan says which step a part belongs to; else another repository
+			// ships with the task, and a follow-up in its repository after it.
+			if o.Step = declaredStep(o.Scope); o.Step == 0 {
+				o.Step = a.stepOf(t)
+				if sameRepo(o) {
+					o.Step++
+				}
+			}
 			if i := slices.IndexFunc(asked, func(x SisterOffer) bool { return x.Key == o.Key }); i >= 0 {
 				asked[i] = o
 			} else {
@@ -359,10 +370,46 @@ func offerTitle(scope string) string {
 	return strings.TrimRight(strings.Trim(line, "*_ "), ". ")
 }
 
+var stepTag = regexp.MustCompile(`(?i)\b(?:step|PR)\s*#?(\d+)`)
+
+// declaredStep reads the step a part's description declares in its bold lead
+// ("**Step 2: what it does.**", or the older "**PR 2 of #123: ….**"); 0 when
+// it does not.
+func declaredStep(scope string) int {
+	line := firstLine(scope)
+	if rest, ok := strings.CutPrefix(line, "**"); ok {
+		if lead, _, ok := strings.Cut(rest, "**"); ok {
+			line = lead
+		}
+	}
+	if m := stepTag.FindStringSubmatch(line); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		return n
+	}
+	return 0
+}
+
+// stepOf is the step of the work a task handles: the one its plan gave it when
+// it was created as a sister task, else the first (the task that started the work).
+func (a *App) stepOf(t store.Task) int {
+	if n := a.sisterInfo(t.ID).Step; n > 0 {
+		return n
+	}
+	return 1
+}
+
+// manySteps says whether the task and its sisters are in more than one step:
+// with a single step the names carry no step number.
+func (a *App) manySteps(t store.Task, sis []store.Task) bool {
+	n := a.stepOf(t)
+	return slices.ContainsFunc(sis, func(x store.Task) bool { return a.stepOf(x) != n })
+}
+
 // sisterInfo is what jockey keeps of a sister task it created.
 type sisterInfo struct {
 	Key  string `json:"key"`  // the offer it answered, when a follow-up in the task's own repository
 	Part string `json:"part"` // what its part does, in a line
+	Step int    `json:"step"` // its step of the work
 }
 
 func sisterInfoKey(taskID string) string { return "sisterinfo:" + taskID }
@@ -412,27 +459,29 @@ func (a *App) CreateSister(taskID, key string) (TaskView, error) {
 	if t.Issue == "" {
 		ref = t.Title
 	}
-	desc := fmt.Sprintf("Sister task of %s task %s (%s). Handle only the %s part: %s\n\n"+
+	desc := fmt.Sprintf("Sister task of %s task %s (%s). Handle only the %s part, which is step %d of the work: %s\n\n"+
 		"The %s part is described in %s (its run folder %s holds the plan and every step). Read them, and keep what both repositories share (APIs, messages, field names) consistent with it.",
-		p.Name, ref, t.Title, repo, o.Scope, p.Name, o.From, a.runDir(p, t))
+		p.Name, ref, t.Title, repo, o.Step, o.Scope, p.Name, o.From, a.runDir(p, t))
 	branch, slug, title := branchName(t), "", ""
 	if sameRepo(o) {
 		title = offerTitle(o.Scope)
 		suffix := followUpSuffix(title)
 		branch, slug = branchName(t)+"-"+suffix, t.Slug+"-"+suffix
-		desc = fmt.Sprintf("Follow-up of %s task %s (%s), in the same repository, on its own branch: %s\n\n"+
+		desc = fmt.Sprintf("Follow-up of %s task %s (%s), in the same repository, on its own branch, step %d of the work: %s\n\n"+
 			"It follows the first task, described in %s (its run folder %s holds the plan and every step). Read them first: the work of that task is what this one builds on.",
-			p.Name, ref, t.Title, o.Scope, o.From, a.runDir(p, t))
+			p.Name, ref, t.Title, o.Step, o.Scope, o.From, a.runDir(p, t))
 	}
 	sv, err := a.createTask(o.Project, t.Issue, a.issueRepo(t), desc, branch, slug, false, nil)
 	if err != nil {
 		return TaskView{}, err
 	}
+	info := sisterInfo{Step: o.Step}
 	if sameRepo(o) {
-		info, _ := json.Marshal(sisterInfo{Key: o.Key, Part: title})
-		if err := a.db.Set(sisterInfoKey(sv.ID), string(info)); err != nil {
-			return sv, err
-		}
+		info.Key, info.Part = o.Key, title
+	}
+	raw, _ := json.Marshal(info)
+	if err := a.db.Set(sisterInfoKey(sv.ID), string(raw)); err != nil {
+		return sv, err
 	}
 	if err := a.updateTask(sv.ID, func(x *store.Task) error {
 		x.Sister = true

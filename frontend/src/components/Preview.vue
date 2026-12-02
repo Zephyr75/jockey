@@ -104,7 +104,7 @@ const compact = useCompact(bar, (el) => [...el.children] as HTMLElement[])
         <span class="in"><Icon name="diff" /><span class="label">Changes</span></span>
       </button>
       <button class="tab" role="tab" :aria-selected="tab === 'todos'" :aria-disabled="!task" :class="{ on: tab === 'todos', off: !task }" :title="openTodos ? `${openTodos} open` : 'Todos'" aria-label="TODOs" @click="task && (jockey.rightTab = 'todos')">
-        <span class="in"><Icon name="todo" /><span class="label">TODOs</span><span v-if="openTodos" class="count">{{ openTodos }}</span></span>
+        <span class="in"><Icon name="todo" /><span class="label">TODOs</span></span>
       </button>
     </div>
     <div class="content">

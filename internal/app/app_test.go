@@ -1774,9 +1774,132 @@ func TestSisterTaskInOwnRepo(t *testing.T) {
 	if len(v.Sisters) != 1 || v.Sisters[0].ID != sv.ID || v.Sisters[0].Part != sv.Title {
 		t.Fatalf("sisters: %+v", v.Sisters)
 	}
+	// The task started the work (step 1); the follow-ups are the steps their plans name.
+	if v.Step != 1 || v.Sisters[0].Step != 2 || v.Next.Sisters[0].Step != 3 {
+		t.Fatalf("steps: task %d, sister %d, offer %d", v.Step, v.Sisters[0].Step, v.Next.Sisters[0].Step)
+	}
 	x, _ := a.GetTask(sv.ID)
 	if x.Part != sv.Title || len(x.Sisters) != 1 || x.Sisters[0].ID != tv.ID {
 		t.Fatalf("follow-up view: part %q, sisters %+v", x.Part, x.Sisters)
+	}
+	if x.Step != 2 || x.Sisters[0].Step != 1 {
+		t.Fatalf("follow-up steps: %d, its sister %d", x.Step, x.Sisters[0].Step)
+	}
+}
+
+func TestDeclaredStep(t *testing.T) {
+	for scope, want := range map[string]int{
+		"**Step 2: switch the subscriptions.** Change it.": 2,
+		"**PR 3 of #1: remove the routes.** Delete them.":  3,
+		"**step #4: later.**":                              4,
+		"Change the handlers in step 2 of the rollout.":    2,
+		"Change the handlers.\nStep 5 is elsewhere.":       0, // only the first line says it
+		"**Switch the subscriptions.** Change it.":         0,
+		"": 0,
+	} {
+		if got := declaredStep(scope); got != want {
+			t.Errorf("%q: %d, want %d", scope, got, want)
+		}
+	}
+}
+
+// A part without a step ships with the task that asks, and a follow-up in its
+// own repository comes one step after it.
+func TestOfferedStepsDefault(t *testing.T) {
+	a, repo := newTestApp(t)
+	dir := filepath.Join(filepath.Dir(repo), "groom")
+	os.MkdirAll(dir, 0o755)
+	run(t, dir, "git", "init", "-q", "-b", "main")
+	run(t, dir, "git", "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init")
+	if err := a.SaveProject(settings.Project{ID: "groom", Name: "groom", Path: dir, BaseBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	tv, _ := a.CreateTask("core", "", "split it", "", false, nil)
+	os.MkdirAll(tv.RunDir, 0o755)
+	body := "---\nstatus: done\n---\n# Plan\n\n---\n\n## Sister tasks\n\n### groom\n\nDo the groom part.\n\n### pony-core\n\n**Clean up afterwards.** Remove the flag.\n"
+	os.WriteFile(filepath.Join(tv.RunDir, "PLAN-1.md"), []byte(body), 0o644)
+	_ = a.db.SaveStep(store.Step{ID: store.StepID(tv.ID, "plan-1"), TaskID: tv.ID, Key: "plan-1", Agent: "plan", N: 1, Seq: 1, State: store.Done})
+	v, _ := a.GetTask(tv.ID)
+	steps := map[string]int{}
+	for _, o := range v.Next.Sisters {
+		steps[o.Repo] = o.Step
+	}
+	if len(v.Next.Sisters) != 2 || steps["groom"] != 1 || steps["pony-core"] != 2 {
+		t.Fatalf("offers: %+v", v.Next.Sisters)
+	}
+	if v.Step != 0 {
+		t.Fatalf("a task without sister tasks has no step: %d", v.Step)
+	}
+}
+
+// With a single step the tasks carry no step number.
+func TestNoStepNumberForASingleStep(t *testing.T) {
+	a, _ := newTestApp(t)
+	main, _ := a.CreateTask("core", "", "end to end", "", false, nil)
+	sis, _ := a.CreateTask("core", "", "other part", "", false, nil)
+	_ = a.updateTask(sis.ID, func(x *store.Task) error { x.Sister = true; return nil })
+	a.linkSister(main.ID, sis.ID)
+	a.linkSister(sis.ID, main.ID)
+	if v, _ := a.GetTask(main.ID); v.Step != 0 {
+		t.Fatalf("one step: %d", v.Step)
+	}
+	raw, _ := json.Marshal(sisterInfo{Step: 2})
+	a.db.Set(sisterInfoKey(sis.ID), string(raw))
+	v, _ := a.GetTask(main.ID)
+	w, _ := a.GetTask(sis.ID)
+	if v.Step != 1 || w.Step != 2 {
+		t.Fatalf("two steps: %d and %d", v.Step, w.Step)
+	}
+}
+
+// The changes of an Explain (or Copilot) step are those of its own step of
+// the work: the sister tasks of the same step, not those of other steps.
+func TestFullChangesStayInTheStep(t *testing.T) {
+	a, repo := newTestApp(t)
+	for _, name := range []string{"groom", "ff"} {
+		dir := filepath.Join(filepath.Dir(repo), name)
+		os.MkdirAll(dir, 0o755)
+		run(t, dir, "git", "init", "-q", "-b", "main")
+		run(t, dir, "git", "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init")
+		if err := a.SaveProject(settings.Project{ID: name, Name: name, Path: dir, BaseBranch: "main"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	main, _ := a.CreateTask("core", "", "end to end", "", false, nil)
+	same, _ := a.CreateTask("groom", "", "same step", "", false, nil)
+	later, _ := a.CreateTask("ff", "", "later step", "", false, nil)
+	for _, x := range []TaskView{same, later} {
+		a.linkSister(main.ID, x.ID)
+		a.linkSister(x.ID, main.ID)
+	}
+	setStep := func(id string, n int) {
+		raw, _ := json.Marshal(sisterInfo{Step: n})
+		a.db.Set(sisterInfoKey(id), string(raw))
+	}
+	setStep(same.ID, 1)
+	setStep(later.ID, 2)
+	for _, x := range []TaskView{main, same, later} {
+		os.WriteFile(filepath.Join(x.Worktree, x.Slug+".txt"), []byte("x\n"), 0o644)
+		run(t, x.Worktree, "git", "add", ".")
+		run(t, x.Worktree, "git", "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "change")
+	}
+	task, _ := a.db.Task(main.ID)
+	c, err := a.fullChanges(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repos := map[string]bool{}
+	for _, f := range c.Files {
+		repos[f.Repo] = true
+	}
+	if len(c.Files) != 2 || !repos["groom"] || repos["ff"] {
+		t.Fatalf("files: %+v", c.Files)
+	}
+	// Seen from the later step, the first one is not in it either.
+	lt, _ := a.db.Task(later.ID)
+	c, _ = a.fullChanges(lt)
+	if len(c.Files) != 1 || c.Files[0].Repo != "ff" {
+		t.Fatalf("later step: %+v", c.Files)
 	}
 }
 

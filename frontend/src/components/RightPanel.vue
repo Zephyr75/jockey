@@ -289,9 +289,20 @@ async function archive() {
     z-index: 2;
     cursor: row-resize;
   }
-  .hsplit:hover,
-  .hsplit:active {
-    background: linear-gradient(to bottom, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px);
+  /* the same quiet grey line as the side panels' splitters, not the accent blue */
+  .hsplit::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 3px;
+    height: 1px;
+    background: transparent;
+    transition: background 0.12s;
+  }
+  .hsplit:hover::after,
+  .hsplit:active::after {
+    background: var(--faint);
   }
   .none {
     margin: 8px;

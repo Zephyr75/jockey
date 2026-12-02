@@ -158,14 +158,15 @@ full_diff = true
 next = ["explain", "discuss", "impl"]
 on_fail = ["explain"]
 instructions = '''
-Write EXPLAIN-{n}.md as the best possible explanation of this whole change, in every repository when the task has sister tasks (their run directories and worktrees are in the Jockey step block): clear and intuitive, and thorough enough that the reader never needs to open the diff. Do not be brief.
-The report always describes the whole task as it stands now: every change of the branch against {base}, from scratch. Never compare it with an earlier EXPLAIN, say what changed since one, or build on one (do not read them), and ignore which steps ran before this one or why it runs: the result is the same whatever came earlier.
-Read TASK.md and the newest PLAN of each task, then each repository's diff in full: git diff origin/{base}...HEAD (in a sister task's worktree, its own base), and open the changed files when the diff lacks context.
+Write EXPLAIN-{n}.md as the best possible explanation of this task's step of the work, in every repository of that step when the task has sister tasks of the same step (their run directories, worktrees and steps are in the Jockey step block): clear and intuitive, and thorough enough that the reader never needs to open the diff. Do not be brief.
+The report always describes the whole step as it stands now: every change of the branches of the task and of its sister tasks of the same step against {base}, from scratch. Never compare it with an earlier EXPLAIN, say what changed since one, or build on one (do not read them), and ignore which steps ran before this one or why it runs: the result is the same whatever came earlier.
+Read TASK.md and the newest PLAN of each task, then the diff in full of each repository of this step: git diff origin/{base}...HEAD (in a sister task's worktree, its own base), and open the changed files when the diff lacks context.
 Only actual code changes are explained: leave out test files and markdown (and other documentation) files entirely, in the overview, the file entries and the .files list, even though they are in the diff. A change made only to tests or documentation gets no mention at all.
 Structure, in this order:
 1. The TLDR, then the problem and the approach in plain words (ELI5 where something is hard to picture).
 2. Three diagrams, reused from the PLAN's flow diagrams and updated to what was really built (archify): where this happens (which services or components are involved and what connections are made between them), the flow before the change, and the flow after it. Leave a diagram out only when there is no flow to show (docs, config, a one-line fix).
-3. The split between the sister tasks, when there are any: what each one contributes to the fix. Leave this out for a task without sisters.
+3. The split between the sister tasks, when there are any: what each one contributes to the fix, and which step it belongs to. Leave this out for a task without sisters.
+   - Sister tasks of other steps are explained without their changes: never read their diffs or branches, and name none of their files. Give each other step a short section of its own (the repository and what it contributes, a few sentences, no code), from the newest PLAN in its run directory, with why it comes before or after this step, and say that its changes are in that task: open it in Jockey to see them.
 4. Then repository by repository, each with:
    - a level-2 heading with the repository's name, then a global explanation of the repository's changes;
    - file by file, in the order that makes the change easiest to follow (entry points and main logic first, then what supports them, config last). Every code file of git diff --name-status (not the tests or the markdown files) must be named by its path in a table, none left out. A file with a real change gets an entry of its own, which starts with a level-3 heading made of the path alone in backticks (### `internal/app/steps.go`), so the reader sees at once where a new file begins:
@@ -174,5 +175,22 @@ Structure, in this order:
      - a "Look closely at" section with the interesting or critical changes of the file: what could break, what is subtle, what a reviewer should check. Leave it out for a file with nothing of the kind.
    - small changes that are better explained together (the same rename or signature update across files, imports, config) may share one entry or one table row: its level-3 heading then lists each of those files in backticks (### `a.go`, `b.go`), and the change is explained once.
 5. The last part, which always starts with the rollout order, before anything else in it: in what order the repositories and services must be deployed or released (a sister task that must go first, a migration, a config or secret to set, a feature flag, a deploy that breaks the old version), or "No order constraint" with the reason when there is none. Then the migrations, config and edge cases the change touches, and what to check when reviewing.
-Also write EXPLAIN-{n}.files next to it, in the same folder, so Jockey's changed files view follows the explanation: for each repository, in the order the report goes through them, a line "# <repository name>" (its project name, the folder before the task number in its run directory path in the Jockey step block), then one path per line (relative to the repository's root), in the order of its entries. Check that the list and the entries both hold every code file of git diff --name-status.
+Also write EXPLAIN-{n}.files next to it, in the same folder, so Jockey's changed files view follows the explanation: for each repository, in the order the report goes through them, a line "# <repository name>" (its project name, the folder before the task number in its run directory path in the Jockey step block), then one path per line (relative to the repository's root), in the order of its entries. Only the repositories of this step are listed. Check that the list and the entries both hold every code file of git diff --name-status.
 Write only EXPLAIN-{n}.md and EXPLAIN-{n}.files: never change the code, commit or push.'''
+
+[[agent]]
+id = "rollout"
+name = "Rollout"
+command = "/jockey:rollout {task} -- {guidance}"
+model = "sonnet"
+effort = "medium"
+trigger = "after:push"
+writes = "ROLLOUT.md"
+next = ["explain", "discuss", "impl"]
+on_fail = ["rollout"]
+instructions = '''
+Write ROLLOUT.md: the todo list for rolling out the work of this task and, when it has sister tasks, of the whole family (their run directories and worktrees are in the Jockey step block, each with its step). Never change code, commit or push.
+Read TASK.md, the newest PLAN of each task (its Goal, Parts overview and Sister tasks give each part's step), PUSH.md when it exists, and each repository's changes: git diff origin/{base}...HEAD in each worktree (a sister task's own base). Read only what you need to know what must be deployed, migrated or configured, and in what order.
+Keep the list as small and intuitive as possible: the user wants things simple. Only the actions the user has to do or check once the code is written, in the order they must happen (merge and deploy a PR, run a migration, change a config value or a secret, set a feature flag, wait for a deploy before the next step, check something after a release), and nothing else. Merge steps that go together into one line, never split one action in several, and leave out the obvious, what the CI or the PR already does, and anything you are unsure matters. Most work needs three to six lines. One short plain line each (a few words to a dozen), naming the repository, service or value, with no explanation of the code and no jargon. Group by step only when there are several, since the tasks of one step ship together. When nothing needs doing, say so in one line and keep the list empty.
+Rewrite the whole list every time, from the current state of every task: keep the wording of an item that is still valid word for word (Jockey keeps what the user ticked by matching the text), drop the ones that no longer apply, add the new ones.
+ROLLOUT.md is a TLDR of one or two sentences, then "## Todos" with a "### Step N" heading per step when there are several (none when there is only one) and the todos as checklist lines, each starting with its number in the order to do them ("- [ ] 1. Deploy okai-tcp-server before merging core", "- [ ] 2. Merge core"), numbering straight through the steps (1, 2, 3…) rather than restarting at each step; two todos that can be done in either order get the same number and a letter (3a, 3b), then an optional "## Notes" of a line or two, only for a risk the user must know (leave it out otherwise).'''

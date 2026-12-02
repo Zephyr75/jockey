@@ -13,13 +13,31 @@ import TodoList from '../TodoList.vue'
 const open = (ts: Todo[]) => ts.filter((x) => !x.done).length
 const tab = ref<'active' | 'archived'>(jockey.selTask?.archived ? 'archived' : 'active')
 const byName = (a: Task, b: Task) => a.projectName.localeCompare(b.projectName) || a.id.localeCompare(b.id)
-const tasks = computed(() =>
-  tab.value === 'archived'
-    ? jockey.tasks.filter((t) => t.archived && t.todos.length).sort(byName)
-    : jockey.tasks.filter((t) => !t.archived && (t.id === jockey.sel || t.todos.length)).sort(byName),
-)
-const openActive = computed(() => open(jockey.todos) + jockey.tasks.reduce((n, t) => n + (t.archived ? 0 : open(t.todos)), 0))
-const openArchived = computed(() => jockey.tasks.reduce((n, t) => n + (t.archived ? open(t.todos) : 0), 0))
+// Sister tasks share one list: it is shown once, under the task that started the work.
+const owner = (t: Task) => {
+  const ids = jockey.sisterGroups.get(t.id)
+  if (!ids) return t
+  const family = ids.map((id) => jockey.task(id)).filter((x): x is Task => !!x)
+  return family.find((x) => !x.sister) ?? family[0]
+}
+const tasks = computed(() => {
+  const list =
+    tab.value === 'archived'
+      ? jockey.tasks.filter((t) => t.archived && t.todos.length)
+      : jockey.tasks.filter((t) => !t.archived && (t.id === jockey.sel || t.todos.length))
+  const seen = new Set<string>()
+  return list
+    .map(owner)
+    .filter((t) => !seen.has(t.id) && seen.add(t.id))
+    .sort(byName)
+})
+// The projects of a family's tasks, for its heading.
+const projects = (t: Task) => (jockey.sisterGroups.get(t.id) ?? [t.id]).map((id) => jockey.task(id)?.projectName).filter(Boolean).join(', ')
+
+// a family's list counts once
+const owners = (archived: boolean) => [...new Set(jockey.tasks.filter((t) => !!t.archived === archived).map((t) => owner(t).id))].map((id) => jockey.task(id)!)
+const openActive = computed(() => open(jockey.todos) + owners(false).reduce((n, t) => n + open(t.todos), 0))
+const openArchived = computed(() => owners(true).reduce((n, t) => n + open(t.todos), 0))
 
 // Active / Archived is a dropdown in the header (it replaced the two tabs).
 const scopeItems = computed(() => [
@@ -49,8 +67,8 @@ function go(t: Task) {
       <section v-for="t in tasks" :key="t.id">
         <button class="task" :title="`Open ${taskName(t)}`" @click="go(t)">
           <TaskRef :issue="t.issue" :task="t.id" />
-          <span class="name">{{ taskName(t) }}</span>
-          <span class="muted small">{{ t.projectName }}</span>
+          <span class="name">{{ taskName({ name: t.name, title: t.title }) }}</span>
+          <span class="muted small">{{ projects(t) }}</span>
         </button>
         <TodoList :todos="t.todos" :hide-done="jockey.hideDone" @change="jockey.setTodos(t, $event)" :run="jockey.todoAgent(t)?.name ?? 'Implement'" :blocked="jockey.todoBlocked(t)" @run="jockey.runTodo(t, $event)" />
       </section>

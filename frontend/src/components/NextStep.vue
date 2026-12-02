@@ -111,7 +111,7 @@ function sister(o: { key: string; project?: string }) {
             <span class="group">The plan also needs</span>
             <button v-for="o in nx.sisters" :key="o.key" type="button" class="item two" role="menuitem" :title="o.project ? `Create a sister task in ${o.repo}` : `Add ${o.repo} to Jockey first`" @click="sister(o)">
               <Icon name="plus" :size="12" />
-              <span class="txt"><b>{{ o.repo }}</b><small>{{ o.part || o.scope }}</small><small class="act">{{ o.project ? 'Create a sister task' : 'Add it as a project' }}</small></span>
+              <span class="txt"><b>{{ o.repo }}</b><small>{{ t?.step || o.step > 1 ? `Step ${o.step} · ` : '' }}{{ o.part || o.scope }}</small><small class="act">{{ o.project ? 'Create a sister task' : 'Add it as a project' }}</small></span>
             </button>
           </span>
         </span>

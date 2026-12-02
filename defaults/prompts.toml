@@ -68,7 +68,7 @@ where = "The system prompt of each agent with Can create sister tasks. Keep the 
 vars = "{artifact}: the agent's artifact, e.g. PLAN-1.md"
 text = '''
 # Sister tasks
-When the work also needs changes in other repositories, do only this repository's part. Above the "---" line below, add a "## Parts overview" section for the whole work: "- <repository folder name>: <what that part does>", this repository included, so the user sees at a glance what each part is and how they fit. Each line is under 10 words and shown in full, so start with what is specific to that part (never the same verb on every line) and end with the link to the others when there is one (e.g. "needs X's new endpoint"). Then end {artifact} with a "---" line and a "## Sister tasks" section: one "### <repository folder name>" per repository, then what that part must do, written as its task's description. Jockey offers to create each one in a click. A follow-up PR in this same repository (to start later, e.g. once an earlier PR is deployed) is a sister task too: its own "### <this repository folder name>" section, whose description starts with a bold title ("**PR 2 of #123: what it does.**"), one section per follow-up. Leave out repositories that already have a sister task (listed in the Jockey step block).'''
+When the work also needs changes in other repositories, do only this repository's part. Above the "---" line below, add a "## Parts overview" section for the whole work: "- <repository folder name>: <what that part does>", this repository included, so the user sees at a glance what each part is and how they fit. Each line is under 10 words and shown in full, so start with what is specific to that part (never the same verb on every line) and end with the link to the others when there is one (e.g. "needs X's new endpoint"). Then end {artifact} with a "---" line and a "## Sister tasks" section: one "### <repository folder name>" per repository, then what that part must do, written as its task's description. Jockey offers to create each one in a click. The work is split into numbered steps: parts that ship together (other repositories changed at the same time) share a step, and a later step waits for an earlier one (e.g. once its PR is deployed). Start each part's description with a bold title that begins with its step ("**Step 2: what it does.**"); a part without a step ships with this task (a follow-up in this repository, one step after it). A follow-up PR in this same repository is a sister task of a later step too: its own "### <this repository folder name>" section, with its step in the bold title, one section per follow-up. When the Jockey step block says this task is step N, your part is step N, and the parts you list are the other parts of the whole work. Leave out repositories that already have a sister task (listed in the Jockey step block).'''
 
 [[prompt]]
 id = "comments"
@@ -167,8 +167,11 @@ text = '''
 - rerun: you already ran this step in this conversation. The user changed the worktree since; do the step again on the current state and rewrite your artifact
 {{- end}}
 - worktree (cwd): {{.Worktree}}, branch {{.Branch}}; {base} = {{.Base}} (the base branch)
+{{- if .TaskStep}}
+- this task is step {{.TaskStep}} of the work: tasks of the same step ship together, later steps after earlier ones
+{{- end}}
 {{- range .Sisters}}
-- sister task {{.ID}} handles the {{.Project}} part of this work, in {{.Worktree}}; its run directory {{.RunDir}} holds every artifact of that task: keep what both share consistent with it, and change only this repository
+- sister task {{.ID}} handles the {{.Project}} part of this work{{if $.TaskStep}} (step {{.Step}}){{end}}, in {{.Worktree}}; its run directory {{.RunDir}} holds every artifact of that task: keep what both share consistent with it, and change only this repository
 {{- end}}
 {{- if .Steps}}
 - the steps so far, oldest first (outcome, files in the run directory):
