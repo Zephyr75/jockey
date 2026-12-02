@@ -114,11 +114,11 @@ function key(e: KeyboardEvent) {
   .picker :deep(.chip) {
     height: 28px;
     border-color: transparent;
-    background: var(--surface);
+    background: var(--chip);
   }
   .picker :deep(.chip:hover:not(:disabled)),
   .picker :deep(.chip.on) {
-    background: var(--hover);
+    background: var(--chip-hover);
   }
   .fname {
     min-width: 0;
@@ -139,12 +139,12 @@ function key(e: KeyboardEvent) {
     padding: 0 10px;
     border: 1px solid transparent;
     border-radius: 6px;
-    background: var(--surface);
+    background: var(--chip);
     color: var(--text);
     font-size: var(--fs-12);
   }
   .other:hover {
-    background: var(--hover);
+    background: var(--chip-hover);
   }
   .picker {
     margin-right: 6px;

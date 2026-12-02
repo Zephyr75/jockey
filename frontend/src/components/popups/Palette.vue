@@ -53,11 +53,12 @@ function key(e: KeyboardEvent) {
 
 <template>
   <button class="scrim dim" aria-label="Close search" @click="jockey.overlay = 'none'"></button>
-  <div class="spot" role="dialog" aria-label="Go to task">
+  <div class="box popup pop pop-small" role="dialog" aria-label="Go to task">
     <div class="search">
       <span class="muted ico"><Icon name="search" :size="16" /></span>
       <label for="pq" class="sr-only">Search tasks</label>
       <input id="pq" ref="input" v-model="query" placeholder="Search tasks in all projects…" autocomplete="off" spellcheck="false" @keydown="key" />
+      <button class="pop-x" aria-label="Close" @click="jockey.overlay = 'none'"><Icon name="close" :size="14" /></button>
     </div>
     <div ref="list" class="rows">
       <template v-for="g in groups" :key="g.label">
@@ -75,35 +76,27 @@ function key(e: KeyboardEvent) {
 </template>
 
 <style scoped>
-  /* Spotlight: a floating pill for the query, the results in a floating sheet under it */
-  .spot {
-    position: fixed;
-    z-index: 21;
-    top: 64px; /* where the other small pop-ups start */
-    left: 50%;
-    transform: translateX(-50%);
-    width: var(--pop-small);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    max-height: calc(100vh - 64px - 40px);
+  /* The same sheet as New task and Todos: the search field is the title row,
+     one rule under it, and the list below. It takes the height it needs. */
+  .box {
+    height: auto;
+    max-height: min(720px, 100vh - 112px);
   }
   .search {
     flex: none;
     display: flex;
     align-items: center;
     gap: 10px;
-    height: 46px;
-    padding: 0 18px;
-    border-radius: 23px;
-    background: var(--elev);
-    box-shadow: var(--shadow);
+    height: 52px;
+    padding: 0 10px 0 20px;
+    border-bottom: 1px solid var(--border);
   }
   .ico {
     display: flex;
   }
   input {
     flex: 1;
+    min-width: 0;
     border: 0;
     outline: none;
     background: transparent;
@@ -115,12 +108,8 @@ function key(e: KeyboardEvent) {
     flex-direction: column;
     flex: 0 1 auto;
     min-height: 0;
-    max-height: 52vh;
-    padding: 6px;
+    padding: 6px 8px 12px;
     overflow: auto;
-    border-radius: 14px;
-    background: var(--elev);
-    box-shadow: var(--shadow);
   }
   .group {
     flex: none;

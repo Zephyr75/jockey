@@ -237,7 +237,8 @@ async function archive() {
     justify-content: space-between;
     gap: 2px;
     min-width: 0;
-    margin: 0 -7px; /* the icons line up with the title's reference */
+    margin: 0;
+    padding: 0 4px; /* room before the first and after the last button */
     overflow: hidden;
   }
   .hb {

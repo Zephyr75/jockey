@@ -434,7 +434,7 @@ function key(e: KeyboardEvent) {
     flex: none;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     height: 52px;
     padding: 0 10px 0 20px;
     border-bottom: 1px solid var(--border);
@@ -446,9 +446,13 @@ function key(e: KeyboardEvent) {
     font-size: var(--fs-16);
     font-weight: 600;
   }
+  .proj :deep(.chip:hover:not(:disabled)),
+  .proj :deep(.chip.on) {
+    background: var(--chip-hover);
+  }
   .proj :deep(.chip) {
     border-color: transparent;
-    background: var(--surface);
+    background: var(--chip);
     padding: 0 6px 0 8px;
     font-weight: 500;
   }

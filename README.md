@@ -24,6 +24,23 @@ Task · Plan → Implement ─→ Review → Test → Push → Copilot
 
 Every step is a real `claude` session in its own terminal: watch it, answer it, or take it over in Zed.
 
+## 🖼️ A look
+
+<p align="center"><img src="docs/screenshots/board.png" alt="The board: tasks and sisters on the left, the Claude Code session in the middle, the steps and their report on the right" /></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/changes.png" alt="The changes of a step in a floating popup, a card per file" /><br /><sub><b>Changes</b>: a step's diff, file by file, with the report one click away.</sub></td>
+    <td width="50%"><img src="docs/screenshots/new-task.png" alt="The New task popup searching the open GitHub issues" /><br /><sub><b>New task</b>: search the open issues of the project, or just describe the task.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/search.png" alt="Search: every task, grouped by project" /><br /><sub><b>Search</b> (⌘F): every task in every project, open ones first.</sub></td>
+    <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings, on the Agents page" /><br /><sub><b>Settings</b>: agents, projects, context, themes and shortcuts.</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots of the app's browser mock, with sample tasks.</sub>
+
 ## 🚀 Saddle up
 
 You need Go, Node 20+, `git`, `gh` (logged in), `claude`, `zed`, `curl`, and on Linux `webkit2gtk-4.1`.

@@ -1596,13 +1596,19 @@ textarea:disabled {
 .dd {
   position: relative;
 }
+/* model and effort: filled chips, as the other dropdowns of the app */
 .pick {
+  height: 26px;
+  padding: 0 6px 0 9px;
+  gap: 5px;
   border: 0;
-  border-radius: 4px;
-  background: transparent;
+  border-radius: 7px;
+  background: var(--chip);
+  color: var(--text);
+  font-size: var(--fs-12-5);
 }
 .pick:hover:not(:disabled) {
-  background: var(--hover);
+  background: var(--chip-hover);
   color: var(--text);
 }
 .menu {
@@ -1610,11 +1616,11 @@ textarea:disabled {
   right: 0;
   bottom: calc(100% + 6px);
   z-index: 20;
-  min-width: 120px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
+  min-width: 130px;
+  padding: 6px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--elev);
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
@@ -1624,10 +1630,10 @@ textarea:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  height: 26px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text);
   font-size: var(--fs-12-5);
@@ -1637,7 +1643,8 @@ textarea:disabled {
   background: var(--hover);
 }
 .menu button.on {
-  color: var(--accent);
+  background: var(--sel);
+  color: var(--text);
 }
 .scrim {
   position: fixed;

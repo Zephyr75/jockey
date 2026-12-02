@@ -36,9 +36,9 @@ function go(t: Task) {
 
 <template>
   <button class="scrim dim" aria-label="Close the todo lists" @click="jockey.overlay = 'none'"></button>
-  <div class="box popup pop pop-half" role="dialog" aria-label="Todo lists">
+  <div class="box popup pop pop-small" role="dialog" aria-label="Todo lists">
     <div class="head pop-head">
-      <Icon name="todo" :size="15" />
+      <Icon name="todo" :size="16" />
       <span class="title">Todos</span>
       <Dropdown class="scope" :items="scopeItems" :value="tab" label="Which tasks" @pick="(v) => (tab = v as 'active' | 'archived')" />
       <span class="grow"></span>
@@ -86,11 +86,11 @@ function go(t: Task) {
   height: 26px;
   border: 0;
   border-radius: 7px;
-  background: var(--surface);
+  background: var(--chip);
 }
 .scope :deep(.chip:hover:not(:disabled)),
 .scope :deep(.chip.on) {
-  background: var(--hover);
+  background: var(--chip-hover);
 }
 .none {
   margin: 0;

@@ -9,8 +9,13 @@
   --ui-font: 'Geist', system-ui, sans-serif;
   --mono: 'Geist Mono', ui-monospace, monospace;
   --ui-size: 13px;
-  /* the bottom of the left panel (Next step) and of the chat (message editor) are this tall at least, so their top lines align */
-  --dock-h: 132px;
+  /* filled chips and dropdown buttons: the surface with a touch of the text colour, so they stand out from a popup */
+  --chip: color-mix(in srgb, var(--surface) 100%, var(--text) 7%);
+  --chip-hover: color-mix(in srgb, var(--surface) 100%, var(--text) 13%);
+  /* the bottom of the left panel (Next step) and of the chat (message editor) are this tall at least, so their top lines align:
+     4 lines of the editor's text (1.5 × 13.5px each) + its 4px padding, the 26px toolbar, the 8px gap, the 8px padding above
+     and below, the 1px line. It follows the UI font size, as the editor does. */
+  --dock-h: max(136px, calc(var(--fs-13-5) * 6 + 55px));
   /* every text size, relative to the UI font size (13px by default, Settings >
      Appearance): --fs-12 is 12px at 13px and grows with it */
   --fs-10-5: calc(var(--ui-size) * 10.5 / 13);
@@ -227,7 +232,7 @@ button[aria-disabled='true'] {
   height: 26px;
   padding: 2px;
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--chip);
 }
 .seg2 > button {
   display: flex;
@@ -297,7 +302,7 @@ button[aria-disabled='true'] {
   padding: 0 10px;
   border-radius: 8px;
   border: 0;
-  background: var(--surface);
+  background: var(--chip);
   color: var(--text);
   font-size: var(--fs-13);
   min-width: 0;
@@ -320,7 +325,7 @@ input[type='checkbox'] {
   margin: 0;
   border-radius: 4px;
   border: 0;
-  background: var(--surface);
+  background: var(--chip); /* off: lighter than a popup, or it melts into it */
   vertical-align: middle;
   cursor: pointer;
   transition: background 0.12s;
