@@ -6,6 +6,7 @@ import StatusBar from './components/StatusBar.vue'
 import LeftPanel from './components/LeftPanel.vue'
 import Center from './components/Center.vue'
 import RightPanel from './components/RightPanel.vue'
+import Tooltip from './components/ui/Tooltip.vue'
 
 // Settings and the popups load when first opened, not with the window.
 const Settings = defineAsyncComponent(() => import('./components/settings/Settings.vue'))
@@ -53,6 +54,7 @@ watchEffect(() => {
     <Todos v-if="jockey.overlay === 'todos'" />
     <ViewPopups v-if="jockey.overlay === 'views' && (jockey.diffOf || jockey.artifactOf)" />
   </div>
+  <Tooltip />
 </template>
 
 <style scoped>
