@@ -38,6 +38,7 @@ export interface RenderEnv {
   task?: string
   dark?: boolean
   rev?: number // bumped when a diagram page changes, to reload it
+  lead?: boolean // chat: set apart the TLDR and ELI5 paragraphs
   [k: string]: unknown
 }
 
@@ -51,6 +52,19 @@ md.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
   tokens[idx].attrSet('rel', 'noreferrer')
   return self.renderToken(tokens, idx, options)
 }
+
+// With env.lead (the chat), a paragraph led by a bold TLDR or ELI5 gets that class, to be set apart.
+md.core.ruler.push('lead_class', (state) => {
+  if (!(state.env as RenderEnv).lead) return
+  const t = state.tokens
+  for (let i = 0; i + 1 < t.length; i++) {
+    if (t[i].type !== 'paragraph_open' || t[i + 1].type !== 'inline') continue
+    const c = (t[i + 1].children ?? []).filter((x) => x.type !== 'text' || x.content)
+    if (c[0]?.type !== 'strong_open' || c[1]?.type !== 'text') continue
+    const name = sumName(c[1].content.trim().replace(/[:.]$/, '').trim())
+    if (name) t[i].attrJoin('class', name.toLowerCase())
+  }
+})
 
 export function render(src: string, env: RenderEnv = {}): string {
   return md.render(src, { ...env })

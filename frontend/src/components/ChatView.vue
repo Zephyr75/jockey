@@ -94,6 +94,8 @@ const marks = computed<Mark[]>(() =>
   ),
 )
 const html = (text: string) => render(text, { task: props.step.taskId, dark: jockey.dark })
+// Claude's answers: the TLDR and ELI5 paragraphs are set apart
+const answer = (text: string) => render(text, { task: props.step.taskId, dark: jockey.dark, lead: true })
 const view = (t: ToolCall) => toolView(t.call, task.value?.worktree ?? '', task.value?.runDir ?? '')
 
 // Three or more calls in a row (reads, thinking, edits, commands) fold into one
@@ -636,7 +638,7 @@ async function checkAgain() {
             </div>
 
             <!-- Claude's answer -->
-            <div v-else-if="e.kind === 'item' && e.item.kind === 'text'" class="amsg md" v-html="html(e.item.text)"></div>
+            <div v-else-if="e.kind === 'item' && e.item.kind === 'text'" class="amsg md" v-html="answer(e.item.text)"></div>
             <div v-else-if="e.kind === 'item' && e.item.kind === 'thinking'" class="amsg" :class="{ gm: e.grouped }">
               <button class="lrow" :aria-expanded="isOpen(e.id)" @click="toggle(e.id)">
                 <Icon name="think" :size="14" class="ico" /><span class="ttl">Thinking</span>
@@ -683,7 +685,7 @@ async function checkAgain() {
             <div class="answer">
               <Working v-if="b.loading" />
               <div v-else-if="b.error" class="btw-err">{{ b.a }}</div>
-              <div v-else class="amsg md" v-html="html(b.a)"></div>
+              <div v-else class="amsg md" v-html="answer(b.a)"></div>
             </div>
           </div>
         </div>
@@ -904,6 +906,26 @@ async function checkAgain() {
 .md :deep(ul),
 .md :deep(ol) {
   padding-left: 22px;
+}
+/* the TLDR a touch larger, the ELI5 muted and italic; the bold label keeps its colour */
+.md :deep(p.tldr) {
+  font-size: 1.04em;
+}
+.md :deep(p.eli5) {
+  color: var(--muted);
+  font-style: italic;
+}
+.md :deep(p.tldr > strong:first-child),
+.md :deep(p.eli5 > strong:first-child) {
+  margin-right: 8px;
+  letter-spacing: 0.04em;
+  font-style: normal;
+}
+.md :deep(p.tldr > strong:first-child) {
+  color: var(--accent);
+}
+.md :deep(p.eli5 > strong:first-child) {
+  color: var(--done);
 }
 .md :deep(h1),
 .md :deep(h2),

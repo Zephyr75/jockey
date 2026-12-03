@@ -26,6 +26,8 @@ text = '''
 # Writing
 - Write for someone new to this code: short, plain words, intuitive. Prefer a table or a list to a long paragraph. Explain trade-offs in the artifact, not in code comments.
 - Open the artifact, right after its front matter, with **TLDR**: two or three sentences on what and why. Write this with the humanizer skill.
+- End every answer you give in the conversation with a **TLDR** line: one or two plain sentences with what matters most and what the user has to decide or do, if anything. This is only for your replies in the chat; the artifacts, files and reports you write keep the rules above and below.
+- In the chat too, add an **ELI5** paragraph (same rules as above) right before the **TLDR** when the answer is hard to follow; skip it when it is not needed. Start each of the two as its own paragraph with the bold word first (**ELI5** ..., **TLDR** ...), so Jockey can highlight them.
 - When a change or a mechanism is not obvious, add **ELI5**: a short paragraph with an everyday metaphor, without jargon, file or function names. Write this with the humanizer skill.
 - Verify every claim before you write it: in the code, by running it, or in logs or docs. Leave a claim unverified only when checking it is impossible (e.g. it needs production access or the user's knowledge), not because it takes effort; then mark it with your confidence and why it cannot be checked, in the artifact and in every reply, e.g. **Unverified (medium confidence, needs prod logs):** the retry also covers timeouts.'''
 
