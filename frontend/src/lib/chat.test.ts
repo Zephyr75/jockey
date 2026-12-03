@@ -1,7 +1,7 @@
 // Run with `npm test` (Node's own test runner: no extra dependency).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { backgroundTasks, commandFailure, commandLabel } from './chat.ts'
+import { backgroundTasks, commandFailure, commandLabel, leadIn, runLabel } from './chat.ts'
 import type { ChatItem } from './types.ts'
 
 test('a command is labelled by its description, else by a sentence made from it', () => {
@@ -35,4 +35,16 @@ test('a background task is running until its notification or a stop', () => {
   assert.deepEqual(backgroundTasks(items).map((t) => [t.kind, t.name]), [['shell', 'npm run dev'], ['agent', 'Explore the BLE layer']])
   assert.deepEqual(backgroundTasks([...items, it({ kind: 'task', id: 'bg1', tool: 'completed' })]).map((t) => t.name), ['Explore the BLE layer'])
   assert.deepEqual(backgroundTasks([...items, it({ kind: 'tool', tool: 'TaskStop', input: { task_id: 'ag1' } })]).map((t) => t.name), ['npm run dev'])
+})
+
+test('a folded run is titled by the sentence before it, else by its first actions', () => {
+  assert.equal(leadIn('Find where the unlock retry is triggered'), 'Find where the unlock retry is triggered')
+  assert.equal(leadIn('Find the `retry` code.\n'), 'Find the retry code')
+  assert.equal(leadIn('Which option do you prefer?'), '')
+  assert.equal(leadIn('Base is up to date. Now ask for the title.'), '')
+  assert.equal(leadIn('- one\n- two'), '')
+  assert.equal(leadIn('x'.repeat(120)), '')
+  assert.equal(runLabel(['Read a.kt', 'Edit b.kt']), 'Read a.kt, Edit b.kt')
+  assert.equal(runLabel(['Read a', 'Read b', 'Read c', 'Edit d', 'Run the tests']), 'Read a, Read b, Read c, +2 more')
+  assert.equal(runLabel([]), 'Thinking')
 })

@@ -16,6 +16,7 @@ text = '''
 - Write your artifact in the run directory. It starts with YAML front matter; once the step is truly finished, add status: done (it succeeded) or status: failed (it did not: say why) to it. The next automatic step only starts after a success.
 - If you need the user, ask in the terminal and stop.
 - Always fill the description of every Bash call with a short sentence saying what it does ("Run the unlock tests", "Show the diff against dev"): Jockey shows it in the chat in place of the command.
+- Before a series of tool calls (reading files, searching, editing, running commands), write one short sentence on its own line saying what you are about to do, in the imperative and under 12 words, with no "Let me" and no full stop ("Find where the unlock retry is triggered"): Jockey shows it as the title of the folded calls.
 - Skills to use when they help: context7 (current docs of libraries), archify (diagrams), humanizer (TLDR and ELI5).'''
 
 [[prompt]]

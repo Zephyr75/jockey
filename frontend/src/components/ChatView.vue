@@ -8,7 +8,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { api, errorText } from '../lib/api'
 import { jockey, resumeCommand } from '../lib/state'
 import { render, renderInline } from '../lib/markdown'
-import { backgroundTasks, entries, toolView, diffStat, questions, todos, response, rawInput, commands, terminalCommand, commandFailure, commandLabel, type Entry, type ToolCall } from '../lib/chat'
+import { backgroundTasks, entries, toolView, diffStat, questions, todos, response, rawInput, commands, terminalCommand, commandFailure, commandLabel, leadIn, runLabel, type Entry, type ToolCall } from '../lib/chat'
 import type { ChatItem, SessionStatus, Skill, Step } from '../lib/types'
 import Icon from './ui/Icon.vue'
 import Diff from './Diff.vue'
@@ -99,26 +99,13 @@ const answer = (text: string) => render(text, { task: props.step.taskId, dark: j
 const view = (t: ToolCall) => toolView(t.call, task.value?.worktree ?? '', task.value?.runDir ?? '')
 
 // Three or more calls in a row (reads, thinking, edits, commands) fold into one
-// line saying what Claude did; the one that is still running starts unfolded.
+// line saying what Claude did (the sentence it wrote before them, else their first actions); the one that is still running starts unfolded.
 // A tool that waits for an answer or approval is never folded.
 type Row = (Entry & { grouped?: boolean }) | { kind: 'group'; id: string; summary: string; open: boolean; failed: boolean; live: boolean }
 const groupable = (e: Entry) => (e.kind === 'tool' && !confirming(e.tool) && view(e.tool).body !== 'question') || (e.kind === 'item' && e.item.kind === 'thinking')
+// What a folded run says when Claude wrote no lead-in: its first actions.
 function summary(run: Entry[]) {
-  let read = 0
-  let edit = 0
-  let ran = 0
-  let other = 0
-  for (const e of run) {
-    if (e.kind !== 'tool') continue
-    const v = view(e.tool)
-    if (v.body === 'diff') edit++
-    else if (v.body === 'command') ran++
-    else if (v.icon === 'search' || v.icon === 'globe') read++
-    else other++
-  }
-  const parts = [read && `read ${read}`, edit && `edited ${edit}`, ran && `ran ${ran} command${ran > 1 ? 's' : ''}`, other && `used ${other} other tool${other > 1 ? 's' : ''}`].filter(Boolean) as string[]
-  const text = parts.join(', ') || 'thinking'
-  return text[0].toUpperCase() + text.slice(1)
+  return runLabel(run.flatMap((e) => (e.kind === 'tool' ? [view(e.tool).body === 'command' ? commandLabel(e.tool.call.input) : view(e.tool).title] : [])))
 }
 const rows = computed<Row[]>(() => {
   const all = list.value
@@ -133,12 +120,15 @@ const rows = computed<Row[]>(() => {
   const out: Row[] = []
   let at = 0
   runs.forEach(([from, to], n) => {
-    out.push(...all.slice(at, from))
+    // the sentence Claude wrote just before the run is its title, and is not shown twice
+    const before = from > at ? all[from - 1] : undefined
+    const lead = before?.kind === 'item' && before.item.kind === 'text' ? leadIn(before.item.text) : ''
+    out.push(...all.slice(at, lead ? from - 1 : from))
     const run = all.slice(from, to)
     const id = 'g' + run[0].id
     const live = n === runs.length - 1 && running.value && !approval.value && !asking.value // the last run, while Claude works
     const isOpen = gopen.value[id] ?? live
-    out.push({ kind: 'group', id, summary: summary(run), open: isOpen, live: live && run.some((e) => e.kind === 'tool' && busy(e.tool)), failed: run.some((e) => e.kind === 'tool' && !!e.tool.result?.isError) })
+    out.push({ kind: 'group', id, summary: lead || summary(run), open: isOpen, live: live && run.some((e) => e.kind === 'tool' && busy(e.tool)), failed: run.some((e) => e.kind === 'tool' && !!e.tool.result?.isError) })
     if (isOpen) for (const e of run) out.push({ ...e, grouped: true })
     at = to
   })
@@ -849,7 +839,7 @@ async function checkAgain() {
 
 /* user message: the selection colour of the side panels, no border or shadow */
 .umsg {
-  padding: 8px 20px 12px; /* as wide as the answers */
+  padding: 6px 20px 8px; /* as wide as the answers */
 }
 .ubox {
   padding: 10px 14px;
@@ -907,19 +897,14 @@ async function checkAgain() {
 .md :deep(ol) {
   padding-left: 22px;
 }
-/* the TLDR a touch larger, the ELI5 muted and italic; the bold label keeps its colour */
+/* the TLDR a touch larger, the ELI5 as the rest of the text; the bold label keeps its colour */
 .md :deep(p.tldr) {
   font-size: 1.04em;
-}
-.md :deep(p.eli5) {
-  color: var(--muted);
-  font-style: italic;
 }
 .md :deep(p.tldr > strong:first-child),
 .md :deep(p.eli5 > strong:first-child) {
   margin-right: 8px;
   letter-spacing: 0.04em;
-  font-style: normal;
 }
 .md :deep(p.tldr > strong:first-child) {
   color: var(--accent);
@@ -1445,7 +1430,8 @@ async function checkAgain() {
 .controls {
   display: flex;
   justify-content: flex-end;
-  padding: 6px 16px;
+  padding: 0 16px;
+  margin-bottom: -4px; /* the next message starts close under the turn's buttons */
   opacity: 0.4;
 }
 .controls:hover {

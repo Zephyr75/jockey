@@ -283,6 +283,22 @@ export function commandLabel(input: Record<string, unknown> | null): string {
   return ['Run', prog, args[0]].filter(Boolean).join(' ')
 }
 
+/** leadIn: the sentence Claude wrote just before a series of calls, if it is one
+ *  (a single short sentence, not a question): the title of the folded run. */
+export function leadIn(text: string): string {
+  const t = text.trim().replace(/[:.]$/, '').replace(/`/g, '')
+  if (!t || t.length > 100 || t.endsWith('?') || /[\n|#]|^[-*>\d]+[.)]?\s/.test(t) || /[.!]\s+\S/.test(t)) return ''
+  return t
+}
+
+/** runLabel: what a folded run says when Claude wrote no lead-in: its first
+ *  actions, then how many more. */
+export function runLabel(labels: string[]): string {
+  const l = labels.map((x) => x.replace(/[`*]/g, '').trim()).filter(Boolean)
+  if (!l.length) return 'Thinking'
+  return l.length > 3 ? l.slice(0, 3).join(', ') + `, +${l.length - 3} more` : l.join(', ')
+}
+
 /** commandFailure: the short tag of a failed command: "2 failed" when its
  *  output counts failures (tests), else "failed". */
 export function commandFailure(text: string): string {
