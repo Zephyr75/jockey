@@ -29,6 +29,9 @@ const prTitle = (t: Task) => {
   return `PR #${t.pr} · ${what} · ${b.state}`
 }
 
+// Where the PR stands, in colour: merged and on its way to QA and Prod green, ready for review yellow; a draft or a closed PR stays muted.
+const prState = (state: string) => (['Merged', 'QA', 'Prod'].includes(state) ? 'ok' : state === 'Ready' ? 'ready' : '')
+
 // GitHub's PR icons: draft, open (ready for review), merged, closed.
 const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.prState !== 'open' ? 'pr-closed' : t.draft ? 'pr-draft' : 'pr')
 </script>
@@ -43,7 +46,7 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
     <span class="row wrap">
       <StatusBadge :kind="task.status.kind" :label="statusText()" :title="statusFull()" />
       <span v-if="jockey.prBadge(task)" :class="['badge', 'pr', `s-${jockey.prBadge(task)!.kind}`]" :title="prTitle(task)">
-        <Icon :name="prIcon(task)" :size="12" />#{{ task.pr }} · <span :class="{ up: ['Ready', 'QA', 'Prod'].includes(jockey.prBadge(task)!.state) }">{{ jockey.prBadge(task)!.state }}</span>
+        <Icon :name="prIcon(task)" :size="12" />#{{ task.pr }} · <span :class="prState(jockey.prBadge(task)!.state)">{{ jockey.prBadge(task)!.state }}</span>
       </span>
     </span>
   </button>
@@ -91,9 +94,12 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
   gap: 5px;
   margin-left: auto;
 }
-/* Ready, QA and Prod stand out from a Draft, which stays muted */
-.pr .up {
+/* merged (QA, Prod) is green, ready for review yellow; a Draft or a Closed PR stays muted */
+.pr .ok {
   color: var(--done);
+}
+.pr .ready {
+  color: var(--waiting);
 }
 .title {
   flex: 1;

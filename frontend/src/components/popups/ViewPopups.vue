@@ -22,11 +22,11 @@ const size = computed(() => (jockey.artifactOf && jockey.diffOf ? 'pop-half' : '
     z-index: 21;
     top: 48px;
     bottom: 40px;
-    left: 24px;
-    right: 24px;
+    left: 12px;
+    right: 12px;
     display: flex;
     justify-content: center;
-    gap: 16px;
+    gap: 12px;
     pointer-events: none; /* the gaps let clicks reach the scrim */
   }
   .pair > * {

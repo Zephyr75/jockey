@@ -428,6 +428,8 @@ function key(e: KeyboardEvent) {
 <style scoped>
   .box {
     outline: none;
+    /* the same size as the Todos pop-up: down to as far above the bottom as it starts from the top, no further than 960px */
+    height: min(960px, calc(100vh - 64px - 64px));
   }
   /* One rule, under the title; the sections below are not ruled. */
   .head {

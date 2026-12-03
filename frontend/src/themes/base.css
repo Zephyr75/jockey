@@ -443,7 +443,7 @@ input[type='checkbox']:focus-visible {
    half take the full height; .pop centres one alone. */
 :root {
   --pop-big: min(max(1200px, 65vw), 1900px, 100vw - 48px); /* grows with big screens */
-  --pop-half: min(max(760px, 40vw), 1400px, (100vw - 64px) / 2); /* grows with big screens */
+  --pop-half: min(max(760px, 49vw), 2000px, (100vw - 36px) / 2); /* the changes and the report side by side: nearly the whole width, with 12px at each side and between them */
   --pop-small: min(640px, 100vw - 32px);
 }
 .pop {
