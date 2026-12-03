@@ -326,7 +326,7 @@ export function mockChat(stepId: string): ChatItem[] {
   const cmd = s.agent === 'impl' ? 'implement' : s.agent
   const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
   const out: ChatItem[] = [it('command', { tool: `/jockey:${cmd}`, text: `${t.issue || '--local'}${s.guide ? ' -- ' + s.guide : ''}`, at: ago(s.state === 'done' ? 26 * 60 : 12) })]
-  out.push(it('text', { text: `Reading the run files first: \`TASK.md\`, the newest plan${s.n > 1 ? ' and the last review' : ''}.` }))
+  out.push(it('text', { text: `Read the task, the newest plan${s.n > 1 ? ' and the last review' : ''}` }))
   out.push(...tool('Read', { file_path: `${run}/PLAN-1.md` }, '---\nstatus: done\n---\n\n**TLDR**: …'))
   if (s.agent === 'plan') {
     out.push(...tool('Grep', { pattern: fx.grep ?? t.title.split(' ')[0], path: '.' }, files.join('\n')))
@@ -525,6 +525,7 @@ export const api: Api = {
   OpenRunDir: () => ok(undefined),
   RevertStep: () => Promise.reject('Revert needs the desktop app'),
   RefreshPR: () => ok(undefined),
+  PRDescription: (task) => ok(find(task)?.pr ? `Retries the unlock when the BLE link drops, up to the region's budget.\n\n## Why\n\nRiders on flaky connections had to tap again: the retry was a single hard-coded attempt.\n\n## What changed\n\n- the retry budget is a per-region setting, 3 by default\n- the unlock sheet shows the attempt while it retries\n\n![The unlock sheet while it retries](https://example.com/retry.png)\n\nCloses #4356` : ''),
   RerunChecks: () => ok(undefined),
   ResolveThread: () => ok(undefined),
   RequestCopilotReview: () => ok(undefined),

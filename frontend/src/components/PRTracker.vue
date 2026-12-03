@@ -1,14 +1,34 @@
 <script setup lang="ts">
 // The Copilot step's page: as flat lists like the TODOs and Changes tabs,
 // Copilot's review comments to tick and send to a fixing step, and the CI
-// checks. Its toolbar (in the centre view) has the PR's own buttons.
-import { reactive } from 'vue'
+// checks, then the PR's description. Its toolbar (in the centre view) has the
+// PR's own buttons.
+import { reactive, ref, watch } from 'vue'
+import { api } from '../lib/api'
 import { usePR, word } from '../lib/pr'
-import type { Feedback, Step, Task } from '../lib/types'
+import type { Artifact, Feedback, Step, Task } from '../lib/types'
 import Icon from './ui/Icon.vue'
+import ArtifactView from './ArtifactView.vue'
 
 const props = defineProps<{ task: Task; step?: Step }>()
 const pr = reactive(usePR(props))
+
+// The PR's description, fetched from GitHub when the page opens and when the PR changes
+// (null: not fetched, or the PR could not be read).
+const about = ref<Artifact | null>(null)
+let seq = 0
+watch(
+  () => [props.task.id, props.task.pr, props.task.prState] as const,
+  ([id, n]) => {
+    const mine = ++seq
+    if (!n) return void (about.value = null)
+    api.PRDescription(id).then(
+      (body) => mine === seq && (about.value = { path: '', file: 'Description', exists: true, front: [], body }),
+      () => mine === seq && (about.value = null),
+    )
+  },
+  { immediate: true },
+)
 
 const dot = (b: string) => (b === 'fail' || b === 'cancel' ? 'd-fail' : b === 'pending' ? 'd-run' : b === 'skipping' ? 'd-skip' : 'd-pass')
 const file = (f: Feedback) => (f.path ? `${f.path.slice(f.path.lastIndexOf('/') + 1)}:${f.line}` : 'on the PR')
@@ -85,6 +105,10 @@ const file = (f: Feedback) => (f.path ? `${f.path.slice(f.path.lastIndexOf('/') 
         </template>
       </section>
 
+      <section v-if="about" class="about">
+        <ArtifactView v-if="about.body" :art="about" :task="task.id" />
+        <p v-else class="empty">No description.</p>
+      </section>
     </div>
   </div>
 </template>
@@ -131,7 +155,12 @@ const file = (f: Feedback) => (f.path ? `${f.path.slice(f.path.lastIndexOf('/') 
   .c-warn {
     color: var(--waiting);
   }
-
+  .about {
+    padding-top: 6px;
+  }
+  .about :deep(.md > :last-child) {
+    margin-bottom: 0;
+  }
 
   section {
     display: flex;

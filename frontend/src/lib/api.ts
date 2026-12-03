@@ -45,6 +45,7 @@ export interface Api {
   FileDiff(step: string, path: string): Promise<FileDiff>
   RevertStep(step: string): Promise<void>
   RefreshPR(task: string): Promise<void>
+  PRDescription(task: string): Promise<string>
   RerunChecks(task: string, link: string): Promise<void>
   ResolveThread(task: string, thread: string): Promise<void>
   RequestCopilotReview(task: string): Promise<void>

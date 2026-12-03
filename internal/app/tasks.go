@@ -925,6 +925,21 @@ func (a *App) pollPRs() {
 	}
 }
 
+// PRDescription is the PR's description as GitHub has it, for the PR page
+// (under the checks): fetched when the page opens, with its images loading
+// through jockey (see previewImages). Empty without a PR or a description.
+func (a *App) PRDescription(taskID string) (string, error) {
+	t, err := a.db.Task(taskID)
+	if err != nil || t.PRNumber == 0 {
+		return "", err
+	}
+	_, body, err := a.gh.PRDoc(a.ctx, a.projectOf(t).Repo, t.PRNumber)
+	if err != nil {
+		return "", err
+	}
+	return previewImages(strings.TrimSpace(body)), nil
+}
+
 // RefreshPR checks the task's PR now: its state, CI checks and Copilot's
 // review, without waiting for the next minute.
 func (a *App) RefreshPR(taskID string) error {

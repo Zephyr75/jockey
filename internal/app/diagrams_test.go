@@ -151,3 +151,34 @@ func TestAfterPushWithoutPR(t *testing.T) {
 		}
 	}
 }
+
+// The PR page shows the PR's description under the checks, its images loading
+// through jockey.
+func TestPRDescription(t *testing.T) {
+	a, _ := newTestApp(t)
+	path := filepath.Join(t.TempDir(), "gh")
+	script := `#!/bin/sh
+case "$*" in
+  *title,body*) printf '%s\n' '{"title":"feat(x): the title","body":"Because it was slow.\n\n<img alt=\"shot\" src=\"https://github.com/user-attachments/assets/abc\" />\n"}' ;;
+  *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a.gh.Bin = path
+	tv, _ := a.CreateTask("core", "", "described", "", false, nil)
+	if got, err := a.PRDescription(tv.ID); err != nil || got != "" {
+		t.Fatalf("without a PR: %q, %v", got, err)
+	}
+	task, _ := a.db.Task(tv.ID)
+	task.PRNumber = 7
+	if err := a.db.SaveTask(task); err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.PRDescription(tv.ID)
+	want := "Because it was slow.\n\n![shot](/gh-file?u=https%3A%2F%2Fgithub.com%2Fuser-attachments%2Fassets%2Fabc)"
+	if err != nil || got != want {
+		t.Fatalf("description: %q, %v", got, err)
+	}
+}
