@@ -90,7 +90,6 @@ function sister(o: { key: string; project?: string }) {
           <textarea id="guide" v-model="jockey.guidance" :class="{ need: nx.warning && !jockey.guidance.trim() }" :placeholder="nx.warning ? 'Which option? e.g. take option B, because…' : `Guidance for ${sel.label} (optional)`"></textarea>
         </template>
         <div v-else class="wait">
-          <Icon v-if="running" name="spinner" :size="14" />
           <span>{{ running ? 'The next steps appear when Claude stops.' : 'Nothing to run right now.' }}</span>
         </div>
       </div>
@@ -174,15 +173,10 @@ textarea.need::placeholder {
   flex: 1;
   display: flex;
   align-items: flex-start;
-  gap: 8px;
   padding: 5px 10px 0 8px;
   color: var(--muted);
   font-size: var(--fs-12-5);
   line-height: 1.5;
-}
-.wait :deep(svg) {
-  flex: none;
-  margin-top: 3px;
 }
 .warn {
   flex: none;

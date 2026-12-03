@@ -3,6 +3,7 @@
 // checks under them. The full view (the Copilot step, in the center) has the
 // comments to send to a fix and the checks to rerun.
 import { computed, reactive } from 'vue'
+import { jockey } from '../lib/state'
 import { usePR } from '../lib/pr'
 import type { Task } from '../lib/types'
 import Icon from './ui/Icon.vue'
@@ -12,7 +13,7 @@ const props = defineProps<{ task: Task }>()
 const pr = reactive(usePR(props))
 
 const state = computed(() =>
-  props.task.prState === 'merged' ? 'Merged' : props.task.prState === 'closed' ? 'Closed' : pr.ready === 'draft' ? 'Draft' : pr.ready === 'ready' ? 'Ready' : '',
+  props.task.prState === 'merged' ? (jockey.prBadge(props.task)?.state ?? 'Dev') : props.task.prState === 'closed' ? 'Closed' : pr.ready === 'draft' ? 'Draft' : pr.ready === 'ready' ? 'Ready' : '',
 )
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`

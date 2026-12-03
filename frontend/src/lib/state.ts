@@ -733,8 +733,9 @@ class Jockey {
   }
 
   /** prBadge: the task's PR at a glance, for the left panel: its CI (label)
-   *  and where the PR stands (state: Draft, Ready, Closed, Merged, then QA
-   *  and Prod as the merge reaches those branches). */
+   *  and where the PR stands (state: Draft, Ready, Closed, then once merged the
+   *  branch it has reached: Dev between the PR and QA, QA, then Master; a PR
+   *  merged straight into master or qa says that branch). */
   prBadge(t: Task): { kind: StatusKind; label: string; state: string } | null {
     if (!t.pr) return null
     const b = new Set(t.checks.map((c) => c.bucket))
@@ -747,7 +748,7 @@ class Jockey {
           : { kind: b.size ? 'done' : 'idle', label: b.size ? 'Passed' : 'No CI' }
     if (t.prState === 'merged') {
       const at = t.release && t.release !== t.baseBranch ? t.release : ''
-      return { ...ci, kind: 'done', state: !at ? 'Merged' : /^(master|main)$/.test(at) ? 'Prod' : at === 'qa' ? 'QA' : at }
+      return { ...ci, kind: 'done', state: /^(master|main)$/.test(at || t.baseBranch) ? 'Master' : (at || t.baseBranch) === 'qa' ? 'QA' : at || 'Dev' }
     }
     if (t.prState && t.prState !== 'open') return { ...ci, kind: 'idle', state: 'Closed' }
     return { ...ci, state: t.draft ? 'Draft' : 'Ready' }

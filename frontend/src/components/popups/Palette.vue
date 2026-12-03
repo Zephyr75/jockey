@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Go to task (⌘P): every word must match the title, issue number, project,
-// description or LOCAL. Open tasks first, archived last.
+// Go to task (⌘P): every word must match the title, issue or PR number (with
+// or without its #), project, description or LOCAL. Open tasks first, archived last.
 import { computed, onMounted, ref, watch } from 'vue'
 import { jockey, taskName } from '../../lib/state'
 import { isMac } from '../../lib/keymap'
@@ -15,9 +15,9 @@ const input = ref<HTMLInputElement>()
 onMounted(() => input.value?.focus())
 
 const matches = computed(() => {
-  const words = query.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  const words = query.value.toLowerCase().trim().split(/\s+/).map((w) => w.replace(/^#/, '')).filter(Boolean)
   const out = jockey.tasks.filter((t) => {
-    const hay = `${t.name} ${t.title} ${t.issue} ${t.projectName} ${t.issue ? '' : 'local'} ${t.description} ${t.slug}`.toLowerCase()
+    const hay = `${t.name} ${t.title} ${t.issue} ${t.pr ? 'pr ' + t.pr : ''} ${t.projectName} ${t.issue ? '' : 'local'} ${t.description} ${t.slug}`.toLowerCase()
     return words.every((w) => hay.includes(w))
   })
   return out.sort((a, b) => Number(a.archived) - Number(b.archived))

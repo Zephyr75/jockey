@@ -29,8 +29,8 @@ const prTitle = (t: Task) => {
   return `PR #${t.pr} · ${what} · ${b.state}`
 }
 
-// Where the PR stands, in colour: merged and on its way to QA and Prod green, ready for review yellow; a draft or a closed PR stays muted.
-const prState = (state: string) => (['Merged', 'QA', 'Prod'].includes(state) ? 'ok' : state === 'Ready' ? 'ready' : '')
+// Where the PR stands, in colour: merged (Dev, QA, Master) green, ready for review yellow; a draft or a closed PR stays muted.
+const prState = (state: string) => (['Dev', 'QA', 'Master'].includes(state) ? 'ok' : state === 'Ready' ? 'ready' : '')
 
 // GitHub's PR icons: draft, open (ready for review), merged, closed.
 const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.prState !== 'open' ? 'pr-closed' : t.draft ? 'pr-draft' : 'pr')
@@ -94,7 +94,7 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
   gap: 5px;
   margin-left: auto;
 }
-/* merged (QA, Prod) is green, ready for review yellow; a Draft or a Closed PR stays muted */
+/* merged (Dev, QA, Master) is green, ready for review yellow; a Draft or a Closed PR stays muted */
 .pr .ok {
   color: var(--done);
 }
