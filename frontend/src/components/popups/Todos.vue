@@ -82,6 +82,10 @@ function go(t: Task) {
 </template>
 
 <style scoped>
+/* the same top and width as the other small pop-ups, but it goes down to as far above the bottom as it starts from the top */
+.box {
+  height: calc(100vh - 64px - 64px);
+}
 .title {
   font-weight: 600;
 }
