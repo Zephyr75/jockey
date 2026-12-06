@@ -937,7 +937,7 @@ func (a *App) PRDescription(taskID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return previewImages(strings.TrimSpace(body)), nil
+	return previewImages(prMarkdown(body)), nil
 }
 
 // RefreshPR checks the task's PR now: its state, CI checks and Copilot's
@@ -1051,6 +1051,11 @@ func (a *App) pollPR(t store.Task) {
 		t.PRState, t.MergeSHA = pr.State, pr.Merge
 		return nil
 	})
+	// A Copilot step still waiting for a review or checks of a PR that ended
+	// would wait for ever: it stops, like the user marking it done.
+	if s := a.waitingCopilot(t.ID); s != nil {
+		_ = a.SkipStep(s.ID, true)
+	}
 }
 
 func refOf(t store.Task) string {

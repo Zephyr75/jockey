@@ -543,6 +543,16 @@ func nextOf(t store.Task, steps []StepView, agents []settings.Agent) Next {
 	// The last step finished.
 	if t.PRState == "merged" || t.PRState == "closed" {
 		nx.Text = fmt.Sprintf("PR #%d was %s. Archive the task when you are done.", t.PRNumber, t.PRState)
+		// The merge does not end the work (a follow-up, a Rollout once it is
+		// deployed), and tasks are never archived by themselves: the next steps
+		// of the last step stay offered, Copilot's when it has none.
+		ids := successIDs(ag)
+		if last.Unsuccessful() {
+			ids = failureIDs(ag)
+		}
+		if nx.Options = append(nx.Options, offer(ids)...); len(nx.Options) == 0 {
+			nx.Options = append(nx.Options, offer(successIDs(cop))...)
+		}
 		return nx
 	}
 	if last.External {

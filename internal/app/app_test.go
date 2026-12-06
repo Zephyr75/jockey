@@ -941,6 +941,24 @@ func TestMergedOrClosedPRIsNotArchived(t *testing.T) {
 	}
 }
 
+// A Copilot step waiting on a PR that gets merged stops waiting: the task is
+// not stuck behind it.
+func TestMergedPRStopsTheCopilotWait(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.gh.Bin, _ = filepath.Abs("testdata/fake-gh.sh")
+	t.Setenv("FAKE_GH_STATE", "MERGED")
+	tv, _ := a.CreateTask("core", "", "merged while waiting", "", false, nil)
+	_ = a.updateTask(tv.ID, func(t *store.Task) error { t.PRNumber, t.PRState = 7, "open"; return nil })
+	id := store.StepID(tv.ID, "copilot-1")
+	_ = a.db.SaveStep(store.Step{ID: id, TaskID: tv.ID, Key: "copilot-1", Agent: copilotAgent, N: 1, Seq: 1, State: store.Running, StartedAt: time.Now()})
+	task, _ := a.db.Task(tv.ID)
+	a.pollPR(task)
+	s, err := a.db.Step(id)
+	if err != nil || s.State != store.Done || s.Verdict != skipped {
+		t.Fatalf("copilot step after the merge: %+v %v", s, err)
+	}
+}
+
 func TestOpenPRStaysOpenWhenPolled(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.gh.Bin, _ = filepath.Abs("testdata/fake-gh.sh")
@@ -951,6 +969,22 @@ func TestOpenPRStaysOpenWhenPolled(t *testing.T) {
 	a.pollPR(task)
 	if got, _ := a.db.Task(tv.ID); got.PRState != "open" || got.Archived {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// After the merge, the steps of the last one stay offered (here a finished
+// Rollout), not an empty Next step box.
+func TestNextAfterMergeOffersFollowUps(t *testing.T) {
+	agents := settings.DefaultAgents()
+	ro := agentFor(agents, "rollout")
+	steps := []StepView{{Step: store.Step{Agent: "rollout", N: 1, State: store.Done, Completed: true}, Name: ro.DisplayName(1), Artifact: ro.ArtifactName(1)}}
+	nx := nextOf(store.Task{PRNumber: 7, PRState: "merged"}, steps, agents)
+	var got []string
+	for _, o := range nx.Options {
+		got = append(got, o.Label)
+	}
+	if len(got) == 0 || !strings.Contains(nx.Text, "PR #7 was merged") {
+		t.Fatalf("after the merge: %q %v", nx.Text, got)
 	}
 }
 
@@ -966,7 +1000,8 @@ func TestNextTextOfFinishedPR(t *testing.T) {
 		{store.Task{PRNumber: 7, PRState: "merged", Archived: true}, " PR #7 was merged."},
 	} {
 		nx := nextOf(c.task, steps, agents)
-		if !strings.Contains(nx.Text, c.want) || (!c.task.Archived && len(nx.Options) != 0) {
+		// a merged or closed PR still offers the next steps (the user archives when done)
+		if !strings.Contains(nx.Text, c.want) || (!c.task.Archived && len(nx.Options) == 0) {
 			t.Errorf("%+v: %q %v", c.task, nx.Text, nx.Options)
 		}
 		if strings.Contains(nx.Text, "when PR") {
