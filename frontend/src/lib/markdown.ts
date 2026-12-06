@@ -21,6 +21,11 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
   const tok = tokens[idx]
   const file = String(tok.attrGet('src') ?? '')
   const e = env as RenderEnv
+  // GitHub's pair of images for the two themes: only the current theme's is shown
+  if (file.includes('#gh-dark-mode-only') || file.includes('#gh-light-mode-only')) {
+    if (file.includes('#gh-dark-mode-only') !== !!e?.dark) return ''
+    tok.attrSet('src', file.replace(/#gh-(dark|light)-mode-only$/, ''))
+  }
   if (!e?.task || !/^[\w.-]+\.html$/.test(file) || file.startsWith('.')) return defaultImage(tokens, idx, options, env, self)
   const title = md.utils.escapeHtml(tok.content || file)
   return (

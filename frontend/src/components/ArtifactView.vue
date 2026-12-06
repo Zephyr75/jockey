@@ -55,6 +55,13 @@ watch(
     font-size: var(--fs-13);
     line-height: 1.6;
   }
+  /* images (a PR's diagrams, an issue's screenshots) fit the width */
+  .md :deep(img) {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+  }
   .md :deep(h1),
   .md :deep(h2),
   .md :deep(h3),

@@ -43,3 +43,11 @@ test('in the chat, a paragraph led by a bold TLDR or ELI5 is set apart', () => {
   assert.equal(out.match(/class="/g)?.length, 2)
   assert.doesNotMatch(render(md), /class="(tldr|eli5)"/)
 })
+
+test('a picture\'s two images show one per theme, and in the dark theme only the dark one', () => {
+  const md = '![d](/gh-file?u=x#gh-dark-mode-only)![l](/gh-file?u=x#gh-light-mode-only)'
+  assert.match(render(md, { dark: true }), /<img src="\/gh-file\?u=x" alt="d"/)
+  assert.doesNotMatch(render(md, { dark: true }), /alt="l"/)
+  assert.match(render(md, { dark: false }), /alt="l"/)
+  assert.doesNotMatch(render(md, { dark: false }), /alt="d"/)
+})

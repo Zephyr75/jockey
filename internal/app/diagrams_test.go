@@ -182,3 +182,27 @@ esac
 		t.Fatalf("description: %q, %v", got, err)
 	}
 }
+
+// A description written for GitHub (the archify pack): comments go away, a
+// picture keeps both of its images for the theme to choose, HTML code and
+// links become markdown.
+func TestPRMarkdown(t *testing.T) {
+	in := "Intro.\n\n<!-- archify-pr-pack:start -->\n<!-- archify-pr-meta:\n{\"v\":1}\n-->\n\n## Diagrams\n\nDiff: <code>origin/dev...HEAD</code> · <code>74e2860</code>\n\n" +
+		"<a href=\"https://github.com/user-attachments/assets/light-1\">\n<picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.com/user-attachments/assets/dark-1\">\n" +
+		"<img alt=\"Where it happens\" src=\"https://github.com/user-attachments/assets/light-1\"></picture></a>\n\n" +
+		"```html\n<code>kept</code>\n```\n"
+	got := previewImages(prMarkdown(in))
+	for _, want := range []string{
+		"Intro.\n\n## Diagrams",
+		"Diff: `origin/dev...HEAD` · `74e2860`",
+		"[![Where it happens](/gh-file?u=https%3A%2F%2Fgithub.com%2Fuser-attachments%2Fassets%2Flight-1#gh-light-mode-only)![Where it happens](/gh-file?u=https%3A%2F%2Fgithub.com%2Fuser-attachments%2Fassets%2Fdark-1#gh-dark-mode-only)](https://github.com/user-attachments/assets/light-1)",
+		"```html\n<code>kept</code>\n```",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "archify") || strings.Contains(got, "<picture") {
+		t.Fatalf("comment or picture left in:\n%s", got)
+	}
+}

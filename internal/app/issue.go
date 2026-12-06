@@ -142,7 +142,7 @@ func (a *App) GetTaskIssue(taskID string) (TaskIssue, error) {
 var (
 	imgTag     = regexp.MustCompile(`(?is)<img\b[^>]*>`)
 	imgAttr    = regexp.MustCompile(`(?is)\b(src|alt)\s*=\s*"([^"]*)"`)
-	attachment = regexp.MustCompile(`(!\[[^\]]*\]\()(https://github\.com/user-attachments/[^)\s]+)\)`)
+	attachment = regexp.MustCompile(`(!\[[^\]]*\]\()(https://github\.com/user-attachments/[^)\s#]+)(#[^)\s]*)?\)`)
 )
 
 // previewImages makes an issue's images show in jockey: GitHub writes them as
@@ -166,7 +166,7 @@ func previewImages(md string) string {
 	})
 	return attachment.ReplaceAllStringFunc(md, func(m string) string {
 		parts := attachment.FindStringSubmatch(m)
-		return parts[1] + ghFilePath + "?u=" + url.QueryEscape(parts[2]) + ")"
+		return parts[1] + ghFilePath + "?u=" + url.QueryEscape(parts[2]) + parts[3] + ")" // parts[3]: a #gh-dark-mode-only fragment
 	})
 }
 
