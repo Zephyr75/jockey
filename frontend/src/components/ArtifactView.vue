@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // An artifact rendered: its markdown with mermaid diagrams and embedded
 // diagram pages (the front matter is left out: the step list already shows
-// it). Used by the Report tab and the artifact pop-up.
+// it). Used by the Report tab and the artifact pop-up. An Explain report's
+// file entries are folded to their first lines (see fold.ts).
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { jockey } from '../lib/state'
 import { render, renderMermaid } from '../lib/markdown'
+import { foldFiles, onFoldClick } from '../lib/fold'
 import type { Artifact } from '../lib/types'
 
 // zoom enlarges mermaid diagrams up to that many times their natural size,
@@ -41,14 +43,19 @@ watch(
       svg.removeAttribute('height')
       svg.style.maxWidth = `${Math.round(w * props.zoom)}px`
     })
+    foldFiles(el)
   },
   { immediate: true },
 )
 defineExpose({ body })
+
+function onKey(e: KeyboardEvent) {
+  if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).classList.contains('foldable') && onFoldClick(e)) e.preventDefault()
+}
 </script>
 
 <template>
-  <div ref="body" class="md"></div>
+  <div ref="body" class="md" @click="onFoldClick" @keydown="onKey"></div>
 </template>
 
 <style scoped>
@@ -90,6 +97,50 @@ defineExpose({ body })
     color: var(--accent);
     font-size: var(--fs-13);
     font-weight: 600;
+  }
+  /* a folded file entry: a chevron on its heading, the rest of the entry hidden until opened */
+  .md :deep(.foldable[role]) {
+    position: relative;
+    padding-left: 30px; /* past the chevron: [role] wins over the file heading's own padding */
+    cursor: pointer;
+    user-select: none;
+  }
+  .md :deep(.foldable[role])::before {
+    content: '';
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    border: solid var(--muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-65%) rotate(-45deg);
+    transition: transform 0.12s;
+  }
+  .md :deep(.foldable[aria-expanded='true'])::before {
+    transform: translateY(-75%) rotate(45deg);
+  }
+  .md :deep(.foldable:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .md :deep(.fold:not(.open)) {
+    display: none;
+  }
+  .md :deep(.fold-all) {
+    display: block;
+    margin: 18px 0 -16px auto;
+    padding: 3px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--chip);
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--fs-12);
+  }
+  .md :deep(.fold-all:hover) {
+    background: var(--chip-hover);
+    color: var(--text);
   }
   .md > :deep(:first-child) {
     margin-top: 0;

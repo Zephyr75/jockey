@@ -111,6 +111,7 @@ const T: MockTask[] = [
       { key: 'plan-1', agent: 'plan', n: 1, state: 'done', session: '2b77e010' },
       { key: 'impl-1', agent: 'impl', n: 1, state: 'done', session: '44e1c9b2', starred: true },
       { key: 'review-1', agent: 'review', n: 1, state: 'done', sha: '91aa0f3', verdict: '', session: 'e0c5d7a8' },
+      { key: 'explain-1', agent: 'explain', n: 1, state: 'done', session: 'f1e2d3c4' },
     ] },
   { sisterOf: ['infra:212'], sister: true, part: 'batches the telemetry rows per vehicle', id: 'core:4370', project: 'core', issue: '4370', slug: '4370', title: 'Batch battery telemetry ingestion', description: '',
     fx: { goal: 'Telemetry rows are inserted one by one. Batch them per vehicle every 5 seconds to cut database writes.', files: ['internal/telemetry/ingest.go', 'internal/telemetry/batch.go'],
@@ -503,7 +504,11 @@ function mockArtifact(stepId: string): Artifact {
     body: `## TLDR\n\nImplemented the plan in one commit, \`${s.sha ?? 'HEAD'}\`. ${fx.test ? `\`${fx.test}\` passes.` : 'The tests pass.'}\n\n### ELI5\n\nThe recipe was written last step; this step cooked it and tasted the result.\n\n## Changes\n\n${list(fx.changes?.length ? fx.changes : ['Implemented the plan'])}\n\n## Tests\n\n\`\`\`console\n$ ${fx.test ?? 'make test'}\n${fx.testOut ?? 'ok'}\n\`\`\`\n\n## Notes for the reviewer\n\nBehaviour outside the files listed in PLAN.md is unchanged.\n` }
   if (s.agent === 'review') return { ...base, exists: true, front: [{ k: 'status', v: s.verdict === 'failed' ? 'failed' : 'done' }, { k: 'reviewed', v: prevSha(t, s.key) }],
     body: `**TLDR**\n\n${s.verdict === 'failed' ? 'Not ready: the findings below need another implement step.' : 'Ready to push. Nothing blocking, the diff matches the plan.'}\n\n## Findings\n\n${list(fx.findings?.length ? fx.findings : ['No blocking findings'])}\n\n## Verdict\n\n${s.verdict === 'failed' ? 'Address the findings above in the next implement step.' : 'Ready to push.'}\n` }
-  if (s.agent === 'explain') return { ...base, exists: true, front: [{ k: 'status', v: 'done' }], body: `**TLDR**: ${t.title}, explained from the ground up.\n\n## What changed\n\n${list(fx.changes?.length ? fx.changes : ['Implemented the plan'])}\n` }
+  if (s.agent === 'explain') {
+    // key ideas, then file entries: Jockey folds each to its first two lines
+    const entry = (path: string, i: number) => `### \`${path}\`\n\nModified · +${12 + i * 9} −${3 + i}\n\nIdeas ${(i % 2) + 1}: ${fx.changes?.[i] ?? 'supports the change'}.\n\n| Function | What it does here | Details |\n|---|---|---|\n| \`RoundDuration\` | The one rounding rule (idea 1) | 0 s stays 0; 59 s and 60 s are one minute |\n\n**Look closely at**: the zero-length ride.\n`
+    return { ...base, exists: true, front: [{ k: 'status', v: 'done' }], body: `**TLDR**: ${t.title}, explained from the ground up.\n\n## Key ideas\n\n**1. One rounding rule**: every price goes through RoundDuration, which ceils to the minute; it lives in internal/pricing/minute.go. One helper rather than a fix in each path, so the two cannot drift again.\n\n**2. Cents in the API**: the price leaves pony-core in cents, so the apps never round it again.\n\n## ${t.project}\n\nThe rounding moves into one helper.\n\n${(fx.files ?? ['README.md']).map(entry).join('\n')}\n## Rollout\n\nNo order constraint.\n` }
+  }
   return { ...base, exists: true, front: [{ k: 'pr', v: '#' + t.pr }], body: `# feat(${t.project}): ${t.title} #${t.issue}\n\nRiders on older phones saw "Unlock failed" when the link dropped mid-handshake. The app now retries the handshake before it shows the error.\n\nCloses #${t.issue}\n\n## Choices\n\nThe retry lives in the client, since the gateway cannot tell a real failure from a flaky link.\n\n## Flow\n\nBefore: connect, handshake, error. After: connect, handshake, retry twice, then error.\n` }
 }
 

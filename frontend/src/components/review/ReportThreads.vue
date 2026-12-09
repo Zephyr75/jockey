@@ -8,6 +8,7 @@ import { pickSelection, blockText } from '../../lib/freeselect'
 import { clearMarks, setMarks, type MarkClass, type MarkItem } from '../../lib/marks'
 import type { ThreadItem } from '../../lib/review'
 import { jockey } from '../../lib/state'
+import { setFold } from '../../lib/fold'
 import ThreadStack from './ThreadStack.vue'
 
 const props = defineProps<{ root: HTMLElement | null | undefined; path: string }>()
@@ -75,6 +76,8 @@ function sync() {
       el = document.createElement('div')
       el.className = 'pq-slot'
       el.dataset.for = String(idx)
+      const fold = blk.closest<HTMLElement>('.fold')
+      if (fold) setFold(fold, true) // a folded file entry opens on a new card, so it is seen
     }
     // inside a list item, after its text; else after the block
     if (blk.tagName === 'LI') {
