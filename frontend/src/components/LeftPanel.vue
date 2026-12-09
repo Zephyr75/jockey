@@ -10,13 +10,13 @@ import type { Task } from '../lib/types'
 
 const groups = computed(() => jockey.groups.map((p) => ({ p, tasks: jockey.panelTasks(p.id) })).filter((g) => g.tasks.length))
 
-// A sister family's category, named after its big sister (even when only
-// one of its tasks is in this list).
+// A sister family's category, named after its big sister (even when only one
+// of its tasks is in this list).
 function family(tasks: Task[]) {
   // Every task of the family, archived ones included.
   const all = (jockey.sisterGroups.get(tasks[0].id) ?? []).map((id) => jockey.task(id)).filter((t): t is Task => !!t)
   const big = all.find((t) => !t.sister) ?? tasks[0]
-  return { key: jockey.familyKey(tasks[0]), tasks, name: taskName({ name: big.name, title: big.title }), tip: 'Sister tasks in ' + all.map((t) => t.projectName).join(', ') }
+  return { key: jockey.familyKey(tasks[0]), tasks, name: taskName({ name: big.name, title: big.title }), tip: 'Sister tasks in ' + [...new Set(all.map((t) => t.projectName))].join(', ') }
 }
 
 // Tasks: sister families first, each in its own category; single tasks
@@ -55,7 +55,7 @@ function addProject() {
               <span class="n">{{ e.tasks.length }}</span>
             </button>
             <div v-if="!jockey.isCollapsed(e.key)" class="nest">
-              <div v-for="(t, i) in e.tasks" :key="t.id" class="cardw"><TaskCard :task="t" family :big="i === 0 && !t.sister" /></div>
+              <div v-for="t in e.tasks" :key="t.id" class="cardw"><TaskCard :task="t" family :big="!t.sister" /></div>
             </div>
           </template>
           <div v-else-if="jockey.archiveScope" class="cardw"><TaskCard :task="e.tasks[0]" /></div>
@@ -80,7 +80,7 @@ function addProject() {
             <span class="name">{{ f.name }}</span>
           </button>
           <div v-if="!jockey.isCollapsed(f.key)" class="nest">
-            <div v-for="(t, i) in f.tasks" :key="t.id" class="cardw"><TaskCard :task="t" family :big="i === 0 && !t.sister" /></div>
+            <div v-for="t in f.tasks" :key="t.id" class="cardw"><TaskCard :task="t" family :big="!t.sister" /></div>
           </div>
         </template>
         <template v-for="g in groups" :key="g.p.id">

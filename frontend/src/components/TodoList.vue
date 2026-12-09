@@ -116,8 +116,7 @@ const dropCls = (t: Todo) => (over.value?.id === t.id && dragging.value !== t.id
           @keydown="editKey"
           @blur="commit"
         ></textarea>
-        <span v-if="t.num && editing !== t.id" class="num" title="The order to do it in, from the Rollout agent">{{ t.num }}</span>
-        <span v-if="editing !== t.id" class="text" title="Click to edit" @click="edit(t)">{{ t.text }}</span>
+        <span v-if="editing !== t.id" class="text" title="Click to edit" @click="edit(t)">{{ t.num ? `${t.num} · ` : '' }}{{ t.text }}</span>
         <button v-if="run" class="go" :disabled="t.done || !!blocked" :aria-label="'Start ' + run + ' on it'" :title="goTitle(t)" @click="emit('run', t)">
           <Icon name="play-outline" :size="13" />
         </button>
@@ -249,14 +248,6 @@ const dropCls = (t: Todo) => (over.value?.id === t.id && dragging.value !== t.id
   background: transparent;
   color: var(--muted);
   visibility: hidden;
-}
-.num {
-  flex: none;
-  min-width: 14px;
-  text-align: right;
-  color: var(--faint);
-  font-family: var(--mono);
-  font-size: var(--fs-11);
 }
 .urgent:not(.done) .text {
   color: var(--urgent);

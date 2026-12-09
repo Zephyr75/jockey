@@ -3,7 +3,7 @@
 // every screen; it never touches git, gh or Claude Code.
 
 import type { Api } from './api'
-import { afterOf, unsuccessful, type CICheck, type Agent, type Artifact, type Context, type Next, type Project, type Settings, type Step, type Task, type StatusKind, type Note, type Todo, type ChatItem, type SisterOffer, type Feedback } from './types'
+import { afterOf, unsuccessful, type Message, type CICheck, type Agent, type Artifact, type Context, type Next, type Project, type Settings, type Step, type Task, type StatusKind, type Note, type Todo, type ChatItem, type Feedback } from './types'
 
 type Handler = (data: any) => void
 const listeners = new Map<string, Set<Handler>>()
@@ -22,7 +22,7 @@ const projects: Project[] = [
   { id: 'infra', name: 'pony-infra', path: '~/code/pony/infra', repo: 'pony-org/infra', baseBranch: 'main', worktreesDir: '.worktrees', commonIssues: false },
 ]
 // The names an agent gave the tasks (the others show their titles).
-const NAMES: Record<string, string> = { 'core:4356': 'BLE unlock retry', 'infra:214': 'Telemetry node pool', 'infra:219': 'Ingestion lag alert', 'core:4390': 'Region config cache' }
+const NAMES: Record<string, string> = { 'core:4361': 'Ceil ride prices to the minute', 'core:4356': 'BLE unlock retry', 'infra:214': 'Telemetry node pool', 'infra:219': 'Ingestion lag alert', 'core:4390': 'Region config cache' }
 // The steps whose Claude Code asks to trust its folder: add one from the console to see the card.
 export const mockTrusting = new Set<string>()
 const ISSUE_TITLES: Record<string, string> = { '1190': 'Pause rides when the battery drops under 5%', '4356': 'Retry BLE unlock on flaky connections' }
@@ -63,6 +63,8 @@ const settings: Settings = {
   keymap: { toggleLeft: ['Alt+E'], toggleRight: ['Alt+A'], messages: ['Alt+S'], close: ['Escape'] },
   prompts: [
     { id: 'step', name: 'How a step works', where: "Every agent's system prompt, after the Jockey step block", vars: '', skill: '', default: '# How a step works\n- Work from the guidance, then the step this one follows.', text: '# How a step works\n- Work from the guidance, then the step this one follows.' },
+    { id: 'diffNotes', name: 'Comments', where: 'The guidance of the step that Implement or Discuss starts from your comments', vars: '{comments}', skill: '', default: 'Address my comments, one by one.\n\n{comments}', text: 'Address my comments, one by one.\n\n{comments}' },
+    { id: 'explain', name: 'Explain a selection', where: 'The side question Explain asks', vars: '{where} {quote} {question} {earlier}', skill: '', default: 'Explain this to me.\n\n{where}\n{quote}\n\n{question}{earlier}', text: 'Explain this to me.\n\n{where}\n{quote}\n\n{question}{earlier}' },
     { id: 'regressionTests', name: 'regtests', where: "Run pony-core's regression tests on the local stack, an offline copy of QA in Docker, and report each suite's result. Never against QA or prod.", vars: '', skill: 'regtests', default: '# Regression tests\nRun make regtest-local.', text: '# Regression tests\nRun make regtest-local.' },
   ],
   dir: '~/.jockey',
@@ -72,8 +74,8 @@ interface Fx {
   goal?: string; files?: string[]; grep?: string; test?: string; testOut?: string; flow?: string[]
   diff?: [string, string][]; changes?: string[]; findings?: string[]; copilot?: string[]; options?: boolean // the plan lists options
 }
-interface MockStep { key: string; agent: string; n: number; state: Step['state']; guide?: string; session: string; sha?: string; verdict?: string; manual?: boolean }
-interface MockTask { step?: number; feedback?: Feedback[]; rejected?: Task['rejected']; sisterOf?: string[]; sister?: boolean; part?: string; offers?: SisterOffer[]; notes?: Note[]; todos?: Todo[]; labels?: string[]; draft?: boolean; checks?: CICheck[]; id: string; project: string; issue: string; slug: string; title: string; description: string; branch?: string; archived?: boolean; pr?: number; prState?: string; release?: string; archivedOn?: string; steps: MockStep[]; fx: Fx; removed?: boolean }
+interface MockStep { starred?: boolean; key: string; agent: string; n: number; state: Step['state']; guide?: string; session: string; sha?: string; verdict?: string; manual?: boolean }
+interface MockTask { starred?: boolean; inactive?: boolean; hidden?: boolean; step?: number; feedback?: Feedback[]; rejected?: Task['rejected']; sisterOf?: string[]; sister?: boolean; part?: string; notes?: Note[]; todos?: Todo[]; labels?: string[]; draft?: boolean; checks?: CICheck[]; id: string; project: string; issue: string; slug: string; title: string; description: string; branch?: string; archived?: boolean; pr?: number; prState?: string; release?: string; archivedOn?: string; steps: MockStep[]; fx: Fx; removed?: boolean }
 
 const RUNS = 'https://github.com/pony-org/pony-infra/actions/runs'
 function fb(id: string, author: string, path: string, line: number, body: string, more: Partial<Feedback> = {}): Feedback {
@@ -82,11 +84,6 @@ function fb(id: string, author: string, path: string, line: number, body: string
 
 const T: MockTask[] = [
   { id: 'core:4356', project: 'core', issue: '4356', slug: '4356', title: 'Retry BLE unlock on flaky connections', description: '',
-    offers: [
-      { repo: 'okai-tcp-server', key: 'okai-tcp-server', project: '', scope: 'Echo the retry attempt in the unlock ack, so the backend can tell retries apart.', part: 'echoes the attempt in the unlock ack', step: 1 },
-      { repo: 'infra', key: 'infra', project: 'infra', scope: 'Raise the BLE gateway timeout to cover three retries.', part: 'raises the gateway timeout for the retries', step: 1 },
-      { repo: 'core', key: 'core: PR 2 of #4356: show the retry count in the app', project: 'core', scope: '**PR 2 of #4356: show the retry count in the app.**', part: 'PR 2 of #4356: show the retry count in the app', step: 2 },
-    ],
     fx: { goal: 'Unlock requests fail on scooters with older BLE firmware when the first connection attempt drops. Add bounded retries with backoff before surfacing an error to the rider.',
       files: ['internal/unlock/ble.go', 'internal/unlock/retry.go', 'internal/unlock/ble_test.go'], grep: 'UnlockVehicle', test: 'go test ./internal/unlock/...', testOut: 'ok   pony-core/internal/unlock   1.84s',
       flow: ['Unlock request', 'Connect over BLE', 'Connected?', 'Retry with backoff, max N', 'Return unlock result'],
@@ -99,14 +96,20 @@ const T: MockTask[] = [
       { key: 'review-1', agent: 'review', n: 1, state: 'done', sha: 'b7c41d9', verdict: 'failed', session: 'c83f0e55' },
       { key: 'impl-2', agent: 'impl', n: 2, state: 'running', guide: 'keep the retry budget configurable, default 3', session: '7f3c91d4' },
     ] },
-  { sisterOf: ['rider:1188'], todos: [{ id: 'r1', text: 'Deploy pony-core 4361, then check the rounding on the pricing dashboard', done: false, auto: true, num: '1' }, { id: 'r2', text: 'Release pony-rider-app 1188 once core is live', done: false, auto: true, num: '2' }, { id: 'r3', text: 'Ask support to retest the per-minute invoices', done: false }], part: 'makes per-minute ceiling rounding the single rule', id: 'core:4361', project: 'core', issue: '4361', slug: '4361', title: 'Per-minute pricing rounding', description: 'Keep the per-minute rule identical to the B2B tariff.',
+  { sisterOf: ['infra:221', 'rider:1188'], step: 1, starred: true,
+    todos: [{ id: 'r1', text: 'Deploy pony-core 4361, then check the rounding on the pricing dashboard', done: false, auto: true, num: '1' }, { id: 'r2', text: 'Release pony-rider-app 1188 once core is live', done: false, auto: true, num: '2' }, { id: 'r3', text: 'Ask support to retest the per-minute invoices', done: false, urgent: true }],
+    notes: [
+      { id: 'm-infra-1', kind: 'message', sender: 'infra:221', senderName: 'pony-infra', urgent: true, path: '', side: 'new', from: 0, to: 0, code: '', text: 'The tariff module has no per-region override yet. Should the rounding default to ceil for every region, or must each region set it?' },
+      { id: 'n-core-1', kind: 'diff', path: 'internal/unlock/ble.go', side: 'new', from: 46, to: 46, code: '+\tc.cfg = defaultConfig()', quote: 'c.cfg = defaultConfig()', text: 'Load the config once per process, not on every dial.' },
+    ],
+    part: 'makes per-minute ceiling rounding the single rule', id: 'core:4361', project: 'core', issue: '4361', slug: '4361', title: 'Per-minute pricing rounding', description: 'Keep the per-minute rule identical to the B2B tariff.',
     fx: { goal: 'Ride prices are rounded per second in one code path and per minute in another. Make per-minute ceiling rounding the single rule.',
       files: ['internal/pricing/minute.go', 'internal/pricing/minute_test.go'], grep: 'RoundDuration', test: 'go test ./internal/pricing/...', testOut: 'ok   pony-core/internal/pricing   0.62s',
       flow: ['Ride ends', 'Compute duration', 'Ceil to minute', 'Apply tariff'], diff: [['-', '\tsecs := d.Seconds()'], ['+', '\tmins := decimal.NewFromFloat(d.Minutes()).Ceil()']],
       changes: ['Single RoundDuration helper', 'Removed per-second path', 'Table tests for 0s, 59s, 60s, 61s'], findings: ['Rounding uses decimal.Ceil consistently', 'Zero-length ride is covered', 'Nothing blocking'] },
     steps: [
       { key: 'plan-1', agent: 'plan', n: 1, state: 'done', session: '2b77e010' },
-      { key: 'impl-1', agent: 'impl', n: 1, state: 'done', session: '44e1c9b2' },
+      { key: 'impl-1', agent: 'impl', n: 1, state: 'done', session: '44e1c9b2', starred: true },
       { key: 'review-1', agent: 'review', n: 1, state: 'done', sha: '91aa0f3', verdict: '', session: 'e0c5d7a8' },
     ] },
   { sisterOf: ['infra:212'], sister: true, part: 'batches the telemetry rows per vehicle', id: 'core:4370', project: 'core', issue: '4370', slug: '4370', title: 'Batch battery telemetry ingestion', description: '',
@@ -119,10 +122,17 @@ const T: MockTask[] = [
     ] },
   { id: 'core:local-heatmap', project: 'core', issue: '', slug: 'local-heatmap', title: 'Fleet rebalancing heatmap endpoint',
     description: 'Add GET /fleet/heatmap returning vehicle density per H3 cell for the ops dashboard.', fx: {}, steps: [] },
-  { sisterOf: ['core:4361'], sister: true, step: 2, part: 'shows the attempt count in the unlock sheet', id: 'rider:1188', project: 'rider', issue: '1188', slug: '1188', title: 'Show unlock retry progress in the app', description: '',
-    fx: { goal: 'When the backend retries a BLE unlock, the rider sees nothing for up to 6 seconds. Show the attempt count in the unlock sheet.', files: ['src/unlock/UnlockSheet.tsx', 'src/unlock/useUnlock.ts'],
+  { hidden: true, sisterOf: ['core:4361', 'infra:221'], sister: true, step: 2, part: 'shows the price per minute in the ride summary', id: 'rider:1188', project: 'rider', issue: '4361', slug: '4361', title: 'Show the per-minute price in the ride summary', description: '',
+    fx: { goal: 'Show the price per minute in the ride summary, from price_per_minute_cents.', files: ['src/ride/Summary.tsx', 'src/ride/usePrice.ts'],
       grep: 'useUnlock', test: 'pnpm test unlock', testOut: 'Tests  12 passed', flow: ['Tap unlock', 'Show progress sheet', 'Retry event from API', 'Update attempt count', 'Success or error state'] },
-    steps: [{ key: 'plan-1', agent: 'plan', n: 1, state: 'idle', session: '6e0d1f93' }] },
+    steps: [] },
+  { sisterOf: ['core:4361', 'rider:1188'], sister: true, inactive: true, step: 1, part: 'adds the rounding rule to the tariff config', id: 'infra:221', project: 'infra', issue: '4361', slug: '4361', title: 'Tariff rounding setting per region', description: '', pr: 74, prState: 'merged', release: 'main',
+    fx: { goal: 'The tariff module rounds per second. Add a rounding setting, ceil to the minute by default.', files: ['modules/pricing/tariffs.tf', 'modules/pricing/variables.tf'], test: 'terraform validate', testOut: 'Success! The configuration is valid.',
+      diff: [['+', 'variable "rounding" {'], ['+', '  default = "ceil_minute"']] },
+    steps: [
+      { key: 'plan-1', agent: 'plan', n: 1, state: 'done', session: '0a7c3e19' },
+      { key: 'impl-1', agent: 'impl', n: 1, state: 'done', sha: '3e9b0c4', session: '1b8d4f2a' },
+    ] },
   { id: 'rider:local-map-sdk', project: 'rider', issue: '', slug: 'local-map-sdk', title: 'Remove deprecated map SDK calls',
     description: 'Replace MapView.setCamera calls deprecated in map SDK 11 with the new camera API. No visual change.',
     fx: { goal: 'Map SDK 11 deprecates MapView.setCamera. Move every call to the camera API without changing what riders see.', files: ['src/map/RideMap.tsx', 'src/map/camera.ts'], grep: 'setCamera',
@@ -205,8 +215,10 @@ const T: MockTask[] = [
 
 const proj = (id: string) => projects.find((p) => p.id === id) ?? projects[0]
 // jockey's own step after a push: it waits for Copilot's review.
-const copilotA: Agent = { id: 'copilot', name: 'Copilot', command: '', model: '', trigger: 'manual', writes: 'FEEDBACK-{n}.md', revert: false, rerun: false, choose: false, builtin: true, ignoreRules: false, showDiff: false, fullDiff: true, sisters: false, allow: [], next: [], effort: '', onFail: [], instructions: '' }
-const agent = (id: string) => (id === 'copilot' ? copilotA : agents.find((a) => a.id === id) ?? agents[0])
+const explainA: Agent = { id: 'explain', name: 'Explain', command: '/jockey:explain {task}', model: 'opus', trigger: 'manual', writes: 'EXPLAIN-{n}.md', revert: false, rerun: false, choose: false, builtin: false, ignoreRules: false, showDiff: false, fullDiff: true, sisters: false, allow: [], next: [], effort: 'xhigh', onFail: [], instructions: 'Explain the whole change, every repository, file by file.' }
+const copilotA: Agent = { id: 'copilot', name: 'Copilot', command: '', model: '', trigger: 'manual', writes: 'FEEDBACK-{n}.md', revert: false, rerun: false, choose: false, builtin: true, ignoreRules: false, showDiff: false, fullDiff: true, sisters: false, allow: [], next: ['explain', 'discuss', 'impl'], effort: '', onFail: ['impl', 'discuss'], instructions: '' }
+agents.push(copilotA) // the built-in step is one of the agents, as in the app
+const agent = (id: string) => (id === 'copilot' ? copilotA : id === 'explain' ? explainA : agents.find((a) => a.id === id) ?? agents[0])
 const displayName = (a: Agent, n: number) => (a.writes.includes('{n}') ? `${a.name} ${n}` : a.name)
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
@@ -222,6 +234,7 @@ function stepView(t: MockTask, s: MockStep, i: number): Step {
     paused,
     rerun: i === t.steps.length - 1 && a.rerun && !open,
     skip: i === t.steps.length - 1 || s.state !== 'done',
+    starred: !!s.starred,
     external: s.agent === 'copilot', full: s.agent === 'copilot', commit: s.sha ?? '',
   }
 }
@@ -240,11 +253,10 @@ function derive(t: MockTask): Task {
     const live = steps.find((s) => s.state === 'approval' || s.state === 'running' || (s.paused && s.state !== 'done' && s.state !== 'failed'))
     if (live) status = live.state === 'running' && !live.paused ? of('running', 'Running', live) : of(live.state === 'approval' ? 'approval' : 'waiting', 'Waiting', live)
     else if (last.state === 'idle') status = of('waiting', 'Waiting', last)
-    else if (t.prState === 'merged' || t.prState === 'closed') status = st('done', `PR ${t.prState}`, t.prState)
     else if (last.state === 'failed' || unsuccessful(last)) status = of('failed', 'Failure', last)
-    else status = last.external ? of('done', 'Success', last) : of('waiting', 'Next', last)
+    else status = last.external || t.prState === 'merged' || t.prState === 'closed' ? of('done', 'Success', last) : of('waiting', 'Next', last)
   }
-  const next: Next = { options: [], text: '', warning: '', elsewhere: [], sisters: t.archived ? [] : t.offers ?? [], ghost: null as Next['ghost'] }
+  const next: Next = { options: [], text: '', warning: '', elsewhere: [], ghost: null as Next['ghost'] }
   const count = (id: string) => Math.max(0, ...steps.filter((s) => s.agent === id).map((s) => s.n))
   const opt = (a: Agent, n: number, prefix = '') => ({ agent: a.id, n, label: prefix + displayName(a, n) })
   if (t.archived) {
@@ -289,7 +301,7 @@ function derive(t: MockTask): Task {
   return {
     id: t.id, project: t.project, slug: t.slug, issue: t.issue, title: t.title, name: NAMES[t.id] ?? '', description: t.description, createdAt: '',
     archived: !!t.archived, archivedAt: t.archivedOn ?? '', pr: t.pr ?? 0, prUrl: t.pr ? `https://github.com/pony-org/${t.project}/pull/${t.pr}` : '', prState: t.prState ?? '', release: t.release ?? '', stages: t.prState === 'merged' ? ['qa', 'main'] : [], worktreeRemoved: !!t.removed,
-    projectName: p.name, repo: p.repo, issueRepo: '', sister: !!t.sister, sisters: (t.sisterOf ?? []).map((id) => ({ id, project: proj(find(id).project).name, part: find(id).part ?? '', step: find(id).step ?? 1 })).sort((a, b) => a.step - b.step), part: t.part ?? '', step: t.sisterOf?.length && [t, ...t.sisterOf.map(find)].some((x) => (x.step ?? 1) !== (t.step ?? 1)) ? (t.step ?? 1) : 0, baseBranch: p.baseBranch, worktree: `${p.path}/.worktrees/${t.slug}`, worktreeRel: `.worktrees/${t.slug}`,
+    projectName: p.name, repo: p.repo, issueRepo: '', sister: !!t.sister, inactive: !!t.inactive, starred: !!t.starred, sisters: (t.sisterOf ?? []).filter((id) => !find(id).hidden).map((id) => ({ id, project: proj(find(id).project).name, part: find(id).part ?? '', step: find(id).step ?? 1 })).sort((a, b) => a.step - b.step), part: t.part ?? '', step: t.sisterOf?.length && [t, ...t.sisterOf.map(find)].some((x) => (x.step ?? 1) !== (t.step ?? 1)) ? (t.step ?? 1) : 0, baseBranch: p.baseBranch, worktree: `${p.path}/.worktrees/${t.slug}`, worktreeRel: `.worktrees/${t.slug}`,
     branch: t.branch ?? 'ar-' + t.slug, runDir: `~/.jockey/runs/${p.name}/${t.slug}`,
     source: t.issue && t.description ? `GitHub issue #${t.issue} + description · ${p.repo}` : t.issue ? `GitHub issue #${t.issue} · ${p.repo}` : 'LOCAL · description only, no GitHub issue',
     status, steps, next, projectGone: !projects.some((x) => x.id === t.project), checks: t.checks ?? [], labels: t.labels ?? [], draft: t.draft ?? false, conflicting: false, feedback: t.feedback ?? [], rejected: t.rejected ?? {}, behind: 0, notes: t.notes ?? [], todos: t.todos ?? T.find((y) => y.todos?.length && (y.sisterOf?.includes(t.id) || t.sisterOf?.includes(y.id)))?.todos ?? [],
@@ -325,6 +337,28 @@ export function mockChat(stepId: string): ChatItem[] {
   }
   const cmd = s.agent === 'impl' ? 'implement' : s.agent
   const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+  // a message: a file Claude writes in its run folder's messages folder (the chat shows a card)
+  const card = (name: string, to: string, text: string, step = 0) => {
+    const file = `${run}/messages/${name}.md`
+    mockMessages[file] = { task: t.id, to, step, text }
+    return tool('Write', { file_path: file, content: `---\nto: ${to}${step ? `\nstep: ${step}` : ''}\n---\n\n${text}\n` }, `File created successfully at: ${file}`)
+  }
+  // The big sister's plan covers the whole work: a card per part, the one with no task yet creates it.
+  if (stepId === 'core:4361/plan-1') {
+    const queued = `~/.jockey/runs/pony-core/4361/messages/to-pony-infra.md`
+    const plan = [
+      it('command', { tool: '/jockey:plan', text: '4361', at: ago(50) }),
+      it('text', { text: 'Read the issue and the three repositories' }),
+      ...tool('Bash', { command: 'gh issue view 4361', description: 'Read the issue' }, '"Per-minute pricing rounding" · 2 comments'),
+      ...tool('Grep', { pattern: 'RoundDuration', path: '.' }, 'internal/pricing/minute.go'),
+      ...tool('Grep', { pattern: 'rounding', path: '~/code/pony/infra' }, 'modules/pricing/tariffs.tf'),
+      it('text', { text: 'The work has three parts in two steps. **Step 1** ships pony-core and pony-infra together; **step 2**, pony-rider-app, waits until pony-core is in Dev. PLAN-1.md has the details. Here is what the other parts get:' }),
+      ...card('to-pony-infra', 'pony-infra', 'Step 1. Add a rounding setting to the tariff module, "ceil_minute" by default, so pony-core and the B2B tariff agree.'),
+      ...card('to-pony-rider-app', 'pony-rider-app', 'Step 2, once pony-core is in Dev. Show the price per minute in the ride summary, from price_per_minute_cents, without computing it again.', 2),
+    ]
+    Object.assign(mockMessages[queued], { state: 'queued', queuedTo: 'infra:221' })
+    return [...plan, ...(chatSent[stepId] ?? [])]
+  }
   const out: ChatItem[] = [it('command', { tool: `/jockey:${cmd}`, text: `${t.issue || '--local'}${s.guide ? ' -- ' + s.guide : ''}`, at: ago(s.state === 'done' ? 26 * 60 : 12) })]
   out.push(it('text', { text: `Read the task, the newest plan${s.n > 1 ? ' and the last review' : ''}` }))
   out.push(...tool('Read', { file_path: `${run}/PLAN-1.md` }, '---\nstatus: done\n---\n\n**TLDR**: …'))
@@ -356,7 +390,56 @@ export function mockChat(stepId: string): ChatItem[] {
     it('user', { text: 'Looks good. Write what changed for the PR description', at: ago(9) }),
     it('text', { text: '- retries the BLE handshake up to the region\'s `RetryBudget` (3 by default)\n- the unlock sheet shows the attempt while it retries' }),
   )
+  // a sister writes to another; a task alone that needs another repository creates its first sister
+  if (stepId === 'core:4361/review-1') out.push(
+    it('text', { text: 'One thing pony-rider-app needs to know:' }),
+    ...card('to-pony-rider-app-1', 'pony-rider-app', 'Do not compute the price again: show price_per_minute_cents from the ride API as it is, or the two will drift.', 2),
+  )
+  if (stepId === 'core:4356/impl-2') out.push(
+    it('text', { text: 'The BLE gateway in pony-infra closes the session after 4 s, so three retries never fit, whatever this repository does.' }),
+    ...card('to-pony-infra-1', 'pony-infra', 'Raise the BLE gateway session timeout from 4 s to 10 s, so three unlock retries fit.'),
+  )
   return [...out, ...(chatSent[stepId] ?? [])]
+}
+
+// The messages agents wrote (by file), and what became of them: the Go side's messages.go, in short.
+const mockMessages: Record<string, { task: string; to: string; step: number; text: string; state?: '' | 'queued' | 'dismissed'; queuedTo?: string }> = {}
+const familyOf = (t: MockTask) => T.filter((y) => y !== t && !y.hidden && (t.sisterOf?.includes(y.id) || y.sisterOf?.includes(t.id)))
+function mockMessage(file: string): Message {
+  const m = mockMessages[file]
+  if (!m) throw new Error('no such message')
+  const t = find(m.task), fam = familyOf(t)
+  const out: Message = { file, to: m.to, toName: m.to, toTask: '', create: false, project: '', step: m.step, steps: false, text: m.text, state: m.state ?? '', queuedTo: m.queuedTo ?? '', problem: '' }
+  const p = projects.find((x) => x.name === m.to)
+  const there = fam.filter((y) => p && y.project === p.id && (!m.step || (y.step ?? 1) === m.step)).sort((a, b) => (a.step ?? 1) - (b.step ?? 1))
+  const steps = new Set([t, ...fam].map((y) => y.step ?? 1))
+  if (there.length) Object.assign(out, { toTask: there[0].id, step: there[0].step ?? 1 })
+  else if (!p) out.problem = `add ${m.to} in Settings > Projects first`
+  else {
+    if (!out.step) out.step = (t.step ?? 1) + (p.id === t.project ? 1 : 0)
+    Object.assign(out, { create: true, project: p.id })
+    steps.add(out.step)
+  }
+  out.steps = steps.size > 1
+  return out
+}
+function mockSend(file: string, text: string, urgent: boolean): string {
+  const m = mockMessages[file], msg = mockMessage(file), src = find(m.task)
+  if (msg.state === 'queued') return msg.queuedTo
+  let target: MockTask
+  if (msg.create) {
+    const fam = [src, ...familyOf(src)]
+    target = T.find((x) => x.project === msg.project && x.hidden) ?? { id: `${msg.project}:${src.issue || src.slug}-${msg.step}`, sister: true, step: msg.step, project: msg.project, issue: src.issue, slug: `${src.issue || src.slug}-${msg.step}`, title: text.split('.')[0] || m.text, description: '', sisterOf: [], steps: [], fx: {}, notes: [] }
+    if (!T.includes(target)) T.push(target)
+    target.hidden = false
+    target.sisterOf = [...new Set([...(target.sisterOf ?? []), ...fam.map((x) => x.id)])]
+    for (const x of fam) x.sisterOf = [...new Set([...(x.sisterOf ?? []), target.id])]
+  } else target = find(msg.toTask)
+  target.notes = [...(target.notes ?? []), { id: 'm' + Math.random().toString(36).slice(2, 8), kind: 'message', sender: src.id, senderName: proj(src.project).name, urgent, path: '', side: 'new', from: 0, to: 0, code: '', text: text || m.text }]
+  m.state = 'queued'
+  m.queuedTo = target.id
+  for (const x of [target, ...familyOf(target)]) changed(x)
+  return target.id
 }
 
 export function mockTerminal(stepId: string): string {
@@ -407,6 +490,8 @@ function mockArtifact(stepId: string): Artifact {
   const file = a.writes.replace('{n}', String(s.n))
   const base = { path: `~/.jockey/runs/${proj(t.project).name}/${t.slug}/${file}`, file }
   if (s.state !== 'done') return { ...base, exists: false, front: null, body: '' }
+  if (t.id === 'core:4361' && s.agent === 'plan') return { ...base, exists: true, front: [{ k: 'status', v: 'done' }],
+    body: `**TLDR**: one rounding rule, ceil to the minute, in three repositories and two steps. pony-core and pony-infra ship together; pony-rider-app follows once pony-core is in Dev.\n\n**ELI5**: three shops sell the same thing at slightly different prices. This plan makes them all read the price from one label.\n\n## Parts overview\n\n- pony-core: one RoundDuration helper, price in cents in the API\n- pony-infra: a rounding setting in the tariff config\n- pony-rider-app: shows the price from the API, step 2\n\n## Steps\n\n1. pony-core and pony-infra, together\n2. pony-rider-app, once pony-core is in Dev\n` }
   const list = (x: string[]) => x.map((i) => '- ' + i).join('\n')
   if (s.agent === 'plan') {
     const flow = fx.flow?.length ? fx.flow : ['Read source', 'Change code', 'Test']
@@ -428,12 +513,12 @@ const ok = <T>(v: T) => Promise.resolve(v)
 
 export const api: Api = {
   Bootstrap: () => ok({
-    settings, tasks: T.map(derive), todos: others, os: navigator.platform.toLowerCase().includes('mac') ? 'darwin' : 'linux',
-    tabs: { tabs: [{ task: 'core:4356', step: 'core:4356/impl-2' }, { task: 'infra:214', step: 'infra:214/review-1' }, { task: 'rider:1188', step: 'rider:1188/plan-1' }, { task: 'core:4370', step: 'core:4370/impl-1' }], active: 0 },
+    settings, tasks: T.filter((t) => !t.hidden).map(derive), todos: others, os: navigator.platform.toLowerCase().includes('mac') ? 'darwin' : 'linux',
+    tabs: { tabs: [{ task: 'core:4356', step: 'core:4356/impl-2' }, { task: 'infra:214', step: 'infra:214/review-1' }, { task: 'core:4370', step: 'core:4370/impl-1' }], active: 0 },
   }),
   SaveTabs: () => ok(undefined),
   WarmTasks: () => ok(undefined),
-  ListTasks: () => ok(T.map(derive)),
+  ListTasks: () => ok(T.filter((t) => !t.hidden).map(derive)),
   MyIssues: (p) => (projects.find((x) => x.id === p)?.repo ? ok([
     { number: 1190, title: ISSUE_TITLES['1190'], repo: 'pony-org/pony-core', priority: 'Urgent' }, { number: 4356, title: ISSUE_TITLES['4356'], repo: 'pony-org/pony-core', priority: 'High' }, { number: 4388, title: 'Export ride receipts as PDF', repo: 'pony-org/rider-app', priority: '' },
   ]) : Promise.reject('the project has no GitHub repo')),
@@ -519,7 +604,14 @@ export const api: Api = {
   SkipStep: (sid, good) => { const t = find(sid.slice(0, sid.lastIndexOf('/'))); const s = t.steps.find((x) => `${t.id}/${x.key}` === sid); if (s) { s.state = 'done'; s.verdict = good ? '' : 'failed' } changed(t); return ok(undefined) },
   MarkDone: (sid) => { const t = find(sid.slice(0, sid.lastIndexOf('/'))); const s = t.steps.find((x) => `${t.id}/${x.key}` === sid); if (s) s.state = 'done'; changed(t); return ok(undefined) },
   StopStep: () => ok(undefined),
-  ArchiveTask: (id) => { const t = find(id); t.archived = true; t.archivedOn = new Date().toISOString(); changed(t); return ok(undefined) },
+  ArchiveTask: (id) => {
+    const t = find(id), at = new Date().toISOString()
+    for (const x of [t, ...(t.sister ? [] : familyOf(t).filter((y) => !y.archived))]) { x.archived = true; x.archivedOn = at; changed(x) }
+    return ok(undefined)
+  },
+  SetInactive: (id, inactive) => { const t = find(id); t.inactive = inactive; changed(t); return ok(undefined) },
+  StarTask: (id, on) => { const t = find(id); t.starred = on; changed(t); return ok(undefined) },
+  StarStep: (sid, on) => { const t = find(sid.slice(0, sid.lastIndexOf('/'))); const s = t.steps.find((x) => `${t.id}/${x.key}` === sid); if (s) s.starred = on; changed(t); return ok(undefined) },
   RestoreTask: (id) => { const t = find(id); if (t.removed) return Promise.reject('the worktree was removed'); t.archived = false; changed(t); return ok(undefined) },
   DeleteTask: (id) => { const i = T.findIndex((t) => t.id === id); if (i < 0 || !T[i].archived) return Promise.reject('archive the task before deleting it'); T.splice(i, 1); emit('task:removed', { id }); return ok(['removed the task']) },
   OpenRunDir: () => ok(undefined),
@@ -529,7 +621,9 @@ export const api: Api = {
   RerunChecks: () => ok(undefined),
   ResolveThread: () => ok(undefined),
   RequestCopilotReview: () => ok(undefined),
-  CreateSister: () => Promise.reject('Sister tasks need the desktop app'),
+  Message: (_task, file) => { try { return ok(mockMessage(file)) } catch (e) { return Promise.reject(String(e)) } },
+  SendMessage: (_task, file, text, urgent) => ok(mockSend(file, text, urgent)),
+  DismissMessage: (task, file, dismiss) => { const m = mockMessages[file]; if (m) m.state = dismiss ? 'dismissed' : ''; changed(find(task)); return ok(undefined) },
   OpenURL: () => ok(undefined),
   MarkPRReady: (id) => { const t = find(id); t.draft = false; t.labels = [...(t.labels ?? []), 'ready']; changed(t); return ok(undefined) },
   OpenInZed: (id, sid) => {
@@ -581,7 +675,7 @@ export const api: Api = {
     ] })
     return ok({ source: '', sha: '', via: '', files: [] })
   },
-  FileDiff: (_sid, path) => ok({ path, binary: false, truncated: false, old: '', new: Array.from({ length: 80 }, (_, i) => `// line ${i + 1}`).join('\n') + '\n', sources: true, diff: [
+  FileDiff: (_sid, path) => ok({ path, binary: false, truncated: false, old: '', new: Array.from({ length: 80 }, (_, i) => `// line ${i + 1}`).join('\n') + '\n', sources: true, diff: /pricing|tariff/.test(path) ? PRICING_DIFF(path) : [
     `diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`,
     '@@ -12,7 +12,12 @@ func (c *Conn) Unlock(ctx context.Context) error {',
     ' \tif c.closed {', ' \t\treturn ErrClosed', ' \t}', '-\treturn c.send(ctx, cmdUnlock)',
@@ -623,7 +717,7 @@ export const api: Api = {
   StepFiles: (_s, q) => ok(['internal/', 'internal/unlock/', 'internal/unlock/ble.go', 'internal/unlock/budget.go', 'internal/config/config.go', 'README.md'].filter((f) => f.toLowerCase().includes(q.toLowerCase()))),
   AttachToStep: (_s, files) => ok(files.map((f) => '/home/me/.jockey/runs/core/4356/attachments/' + f.split('/').pop())),
   SendToStep: (step, text) => { (chatSent[step] ??= []).push({ kind: 'user', id: '', text, tool: '', input: null, diff: '', isError: false, at: new Date().toISOString() }); return ok(undefined) },
-  SideQuestion: (_step, q) => new Promise((r) => setTimeout(() => r(`(mock) A short answer to “${q}”, from the conversation so far.`), 900)),
+  SideQuestion: (_step, q) => new Promise((r) => setTimeout(() => r(mockAnswer(q)), 1100)),
   InterruptStep: () => ok(undefined),
   SetTheme: (theme, mode) => { Object.assign(settings.config.appearance, { theme, mode }); emit('settings:changed', settings); return ok(undefined) },
   SaveAppearance: (a, z) => { settings.config.appearance = a; settings.config.zedCommand = z; emit('settings:changed', settings); return ok(undefined) },
@@ -632,4 +726,27 @@ export const api: Api = {
     { project: '', ok: true, label: 'GitHub CLI', detail: 'gh authenticated' },
     ...projects.map((p) => ({ project: p.id, ok: true, label: 'Worktrees excluded', detail: '.worktrees/ in .git/info/exclude' })),
   ]),
+}
+
+const PRICING_DIFF = (path: string) => (path.endsWith('.tf') ? [
+  `diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`,
+  '@@ -8,6 +8,12 @@ resource "pony_tariff" "minute" {', '   region   = each.key', '   currency = "EUR"', '-  rounding = "second"', '+  rounding = var.rounding', ' }', ' ',
+  '+variable "rounding" {', '+  description = "How a ride\'s duration is rounded before pricing"', '+  type        = string', '+  default     = "ceil_minute"', '+}',
+] : [
+  `diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`,
+  '@@ -14,9 +14,10 @@ package pricing', ' // RoundDuration is the one rounding rule for every price.', ' func RoundDuration(d time.Duration) decimal.Decimal {', '-\tsecs := d.Seconds()', '-\treturn decimal.NewFromFloat(secs / 60)', '+\tmins := decimal.NewFromFloat(d.Minutes()).Ceil()', '+\tif mins.IsZero() {', '+\t\treturn decimal.NewFromInt(1)', '+\t}', '+\treturn mins', ' }',
+  ' ', '@@ -40,3 +41,4 @@ func Price(r Ride, t Tariff) Money {', ' \tmins := RoundDuration(r.Duration)', '+\tr.PricePerMinuteCents = t.PerMinute.Cents()', ' \treturn t.PerMinute.Mul(mins)',
+]).join('\n')
+
+// Explain in the browser mock: a canned answer by what the question quotes (no model is called).
+function mockAnswer(q: string): string {
+  const asked = /Earlier in this thread/.test(q)
+  if (asked) return 'Good question. In this change the answer is **no**: nothing outside the unlock code depends on it, so the behaviour stays local. (Mock reply.)'
+  if (/break|wrong|risk/i.test(q)) return '**What could go wrong:** the retry waits between attempts, so a rider who cancels during a pause only sees the unlock stop when the pause ends.\n\nWith a larger budget the total wait grows quickly: five attempts can take several seconds.'
+  if (/withRetry|RetryBudget/.test(q)) return '**In short:** the unlock is no longer sent once. `withRetry` runs it up to `c.cfg.RetryBudget` times (3 by default), waiting longer between attempts, and returns the last error if every attempt fails.\n\nThe old line, `return c.send(ctx, cmdUnlock)`, is what the function now wraps.'
+  if (/ErrClosed|closed/.test(q)) return '**In short:** an unchanged guard. If the connection is already closed there is nothing to retry, so it returns `ErrClosed` before the retry code is reached.'
+  if (/defaultConfig|cfg|dial/.test(q)) return '**In short:** `dial` loads the default config on every new connection. That is where the default retry budget of 3 comes from.'
+  if (/exponential|backoff/.test(q)) return '**In plain words:** when an attempt fails, the app waits before trying again, and the wait doubles each time, so a struggling connection is not hammered.'
+  if (/go test|Tests|passes/.test(q)) return '**In plain words:** the tests were run and passed. The new test makes a fake Bluetooth link drop once and checks the unlock still succeeds on the second try.'
+  return '**In short:** this part is about the unlock retry change.\n\nAsk a follow-up if you want the reason behind one detail. (Mock reply.)'
 }

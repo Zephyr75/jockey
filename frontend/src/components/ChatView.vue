@@ -13,6 +13,7 @@ import type { ChatItem, SessionStatus, Skill, Step } from '../lib/types'
 import Icon from './ui/Icon.vue'
 import Diff from './Diff.vue'
 import Working from './ui/Working.vue'
+import MessageCard from './MessageCard.vue'
 import MessagePicker, { type Mark } from './MessagePicker.vue'
 
 const props = defineProps<{ step: Step }>()
@@ -102,7 +103,13 @@ const view = (t: ToolCall) => toolView(t.call, task.value?.worktree ?? '', task.
 // line saying what Claude did (the sentence it wrote before them, else their first actions); the one that is still running starts unfolded.
 // A tool that waits for an answer or approval is never folded.
 type Row = (Entry & { grouped?: boolean }) | { kind: 'group'; id: string; summary: string; open: boolean; failed: boolean; live: boolean }
-const groupable = (e: Entry) => (e.kind === 'tool' && !confirming(e.tool) && view(e.tool).body !== 'question') || (e.kind === 'item' && e.item.kind === 'thinking')
+const groupable = (e: Entry) => (e.kind === 'tool' && !confirming(e.tool) && view(e.tool).body !== 'question' && !messageOf(e.tool)) || (e.kind === 'item' && e.item.kind === 'thinking')
+// A message for another task of the family: a file Claude writes in its run
+// folder's messages folder. It shows as a card where it was written.
+function messageOf(t: ToolCall): string {
+  const path = t.call.tool === 'Write' ? String(t.call.input?.file_path ?? '') : ''
+  return /\/messages\/[^/]+\.md$/i.test(path) ? path : ''
+}
 // What a folded run says when Claude wrote no lead-in: its first actions.
 function summary(run: Entry[]) {
   return runLabel(run.flatMap((e) => (e.kind === 'tool' ? [view(e.tool).body === 'command' ? commandLabel(e.tool.call.input) : view(e.tool).title] : [])))
@@ -523,7 +530,7 @@ async function checkAgain() {
             <!-- a run of calls folded into one line: what Claude did -->
             <div v-if="e.kind === 'group'" class="tool grp">
               <button class="lrow" :aria-expanded="e.open" @click="toggleGroup(e)">
-                <Icon :name="e.open ? 'chevron' : 'chevron-right'" :size="12" class="ico" />
+                <Icon :name="e.open ? 'chevron' : 'chevron-right'" :size="14" class="ico" />
                 <span class="ttl">{{ e.summary }}</span>
                 <Icon v-if="e.live" name="spinner" :size="13" class="spin" />
                 <Icon v-else-if="e.failed" name="close" :size="13" class="bad" />
@@ -531,6 +538,7 @@ async function checkAgain() {
             </div>
 
             <!-- a command: a quiet line, what it does and under it how it went; the command and its output unfold -->
+            <MessageCard v-else-if="e.kind === 'tool' && messageOf(e.tool)" :task="step.taskId" :file="messageOf(e.tool)" :written="!!e.tool.result && !e.tool.result.isError" />
             <div v-else-if="e.kind === 'tool' && view(e.tool).body === 'command'" class="tool cmd" :class="{ gm: e.grouped }">
               <button class="lrow" :aria-expanded="isOpen(e.id) || confirming(e.tool)" @click="toggle(e.id)">
                 <Icon name="run" :size="14" class="ico" />
@@ -1286,9 +1294,6 @@ async function checkAgain() {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 /* a folded run of calls: its rows unfold under it on a thin left rule */
-.grp .lrow .ico {
-  color: var(--faint);
-}
 .tool.gm,
 .card.gm,
 .amsg.gm {

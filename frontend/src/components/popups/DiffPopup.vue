@@ -4,10 +4,9 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api, errorText } from '../../lib/api'
 import { jockey } from '../../lib/state'
-import type { Changes, FileChange, FileDiff, Note, Step } from '../../lib/types'
+import type { Changes, FileChange, FileDiff, Step } from '../../lib/types'
 import Icon from '../ui/Icon.vue'
 import DiffView from '../Diff.vue'
-import NotesBar from '../NotesBar.vue'
 import ChangedFiles, { split, statusCls, statusTitle } from '../ChangedFiles.vue'
 import Splitter from '../ui/Splitter.vue'
 import Dropdown from '../ui/Dropdown.vue'
@@ -158,22 +157,8 @@ function spy() {
   if (cur) selKey.value = cur
 }
 
-// Comments on the diff, kept with the task until sent to a step. A sister's
-// file is named with its repository.
+// A file's name in comments: a sister's file is named with its repository.
 const notePath = (f: FileChange) => (f.task && f.task !== task.value?.id && f.repo ? f.repo + '/' + f.path : f.path)
-const notesOf = (f: FileChange) => (task.value?.notes ?? []).filter((n) => n.path === notePath(f))
-function addNote(f: FileChange, n: Omit<Note, 'id' | 'path'>) {
-  const t = task.value
-  if (t) void jockey.setNotes(t, [...t.notes, { ...n, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), path: notePath(f) }])
-}
-function updateNote(id: string, text: string) {
-  const t = task.value
-  if (t) void jockey.setNotes(t, t.notes.map((n) => (n.id === id ? { ...n, text } : n)))
-}
-function removeNote(id: string) {
-  const t = task.value
-  if (t) void jockey.setNotes(t, t.notes.filter((n) => n.id !== id))
-}
 const sb = useSidebar('diff', 300)
 const close = () => jockey.closeDiffPopup()
 
@@ -227,7 +212,6 @@ function key(e: KeyboardEvent) {
         <Splitter side="left" rule :width="sb.width.value" :min="SIDEBAR.min" :max="SIDEBAR.max" :def="sb.def" label="Resize the side bar" @resize="(w) => (sb.width.value = w)" />
       </div>
       <div class="main" :class="{ alone: sb.hidden.value }">
-        <NotesBar v-if="task?.notes.length" class="notes" :task="task" />
         <div ref="scroller" class="scroll" @scroll.passive="spy">
           <p v-if="!changes" class="empty">Loading…</p>
           <p v-else-if="!files.length" class="empty">No changed files.</p>
@@ -248,7 +232,7 @@ function key(e: KeyboardEvent) {
               <p v-else-if="diffs[keyOf(f)].diff!.binary" class="empty">Binary file: no text diff.</p>
               <p v-else-if="!diffs[keyOf(f)].diff!.diff" class="empty">No text changes (mode or whitespace only).</p>
               <template v-else>
-                <DiffView :diff="diffs[keyOf(f)].diff!.diff" :path="f.path" :sources="diffs[keyOf(f)].diff!.sources ? diffs[keyOf(f)].diff : undefined" :notes="notesOf(f)" :split="splitView" commentable @add="(n) => addNote(f, n)" @update="updateNote" @remove="removeNote" />
+                <DiffView :diff="diffs[keyOf(f)].diff!.diff" :path="f.path" :sources="diffs[keyOf(f)].diff!.sources ? diffs[keyOf(f)].diff : undefined" :note-path="notePath(f)" :split="splitView" selectable />
                 <p v-if="diffs[keyOf(f)].diff!.truncated" class="empty">The diff is too long to show in full, open the file in Zed for the rest.</p>
               </template>
             </template>
@@ -312,9 +296,6 @@ function key(e: KeyboardEvent) {
     background: var(--chip);
     color: var(--text);
     font-size: var(--fs-12);
-  }
-  .notes {
-    margin: 8px 12px 0;
   }
   .other:hover {
     background: var(--chip-hover);
@@ -417,6 +398,7 @@ function key(e: KeyboardEvent) {
     flex: 1;
     min-height: 0;
     overflow: auto;
+    container-type: inline-size; /* the cards under a selection take its width */
   }
   .ch {
     position: sticky;

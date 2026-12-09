@@ -9,6 +9,8 @@
   --ui-font: 'Geist', system-ui, sans-serif;
   --mono: 'Geist Mono', ui-monospace, monospace;
   --ui-size: 13px;
+  /* a task or a step the user highlighted: the text colour, never a status's yellow */
+  --highlight: var(--text);
   /* filled chips and dropdown buttons: the surface with a touch of the text colour, so they stand out from a popup */
   --chip: color-mix(in srgb, var(--surface) 100%, var(--text) 7%);
   --chip-hover: color-mix(in srgb, var(--surface) 100%, var(--text) 13%);
@@ -490,4 +492,21 @@ input[type='checkbox']:focus-visible {
 }
 ::-webkit-scrollbar {
   display: none;
+}
+
+/* Marks on text selected in a diff or a report (see lib/marks.ts): the selection a card is open on, a part that was explained, a part that was commented. */
+::highlight(pq-sel) {
+  background-color: var(--ansi-selection);
+}
+::highlight(pq-ask) {
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+::highlight(pq-note) {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
 }

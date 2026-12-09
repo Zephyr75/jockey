@@ -5,7 +5,6 @@ import { computed } from 'vue'
 import { jockey } from '../lib/state'
 import type { Changes } from '../lib/types'
 import ChangedFiles, { sourceLabel, totalsOf } from './ChangedFiles.vue'
-import NotesBar from './NotesBar.vue'
 import PaneHead from './ui/PaneHead.vue'
 
 const props = defineProps<{ changes: Changes | null }>()
@@ -25,16 +24,12 @@ function pick(path: string) {
       <span class="c-add">+{{ totals!.add }}</span>
       <span class="c-del">−{{ totals!.del }}</span>
     </PaneHead>
-    <NotesBar v-if="jockey.selTask?.notes.length" class="notes" :task="jockey.selTask" />
     <ChangedFiles :changes="changes" bare @pick="pick" />
-    <p class="hint">Open a file and click the + that shows on a line to comment on it (drag it for several lines).</p>
+    <p class="hint">Select text in a diff or a report to explain it or to comment on it. Comments go to the Queue.</p>
   </template>
 </template>
 
 <style scoped>
-.notes {
-  margin-bottom: 10px;
-}
 .c-add,
 .c-del {
   font-family: var(--mono);

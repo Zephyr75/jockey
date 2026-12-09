@@ -2,7 +2,12 @@
 // A task in the left panel: its reference and title, its status and its PR.
 // In a sister family it also names its project, says what its part of the
 // work does on hover, and the big sister (the task that started the others)
-// has a flag. The Archive of every project names each task's project too.
+// has a crown. In the slot before the title, one button highlights the task:
+// a star, shown on hover until the task is highlighted, then filled in the
+// highlight colour; for the big sister its crown, filled when highlighted.
+// Never two icons side by side. A sister task
+// set aside once done (inactive) is greyed. The Archive of every project
+// names each task's project too.
 import { jockey, taskName } from '../lib/state'
 import Icon from './ui/Icon.vue'
 import StatusBadge from './ui/StatusBadge.vue'
@@ -33,13 +38,17 @@ const prTitle = (t: Task) => {
 const prState = (state: string) => (['Dev', 'QA', 'Master'].includes(state) ? 'ok' : state === 'Ready' ? 'ready' : '')
 
 // GitHub's PR icons: draft, open (ready for review), merged, closed.
+const mark = () => (props.big ? (props.task.starred ? 'crown-on' : 'crown') : props.task.starred ? 'star-on' : 'star')
+const markTitle = () => [props.big && 'Started the sister tasks', props.task.starred ? 'Remove the highlight' : 'Highlight'].filter(Boolean).join(' · ')
+
 const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.prState !== 'open' ? 'pr-closed' : t.draft ? 'pr-draft' : 'pr')
 </script>
 
 <template>
-  <button class="card" :class="{ on: task.id === jockey.sel }" :title="family ? task.part : undefined" @click="jockey.pickTask(task.id)">
+  <div class="card" role="button" tabindex="0" :class="{ on: task.id === jockey.sel, inactive: task.inactive, 'm-crown': big, 'm-star': !big && task.starred }" :title="family ? (task.inactive ? 'Set aside: ' : '') + task.part : undefined" @click="jockey.pickTask(task.id)" @keydown.enter.self.prevent="jockey.pickTask(task.id)" @keydown.space.self.prevent="jockey.pickTask(task.id)">
     <span class="row">
-      <span v-if="big" class="big" title="Started the sister tasks"><Icon name="flag" :size="11" /></span>
+      <button v-if="!task.archived" class="mark" :class="{ hl: task.starred, crown: big, off: !big && !task.starred }" :aria-label="task.starred ? 'Remove the highlight' : 'Highlight'" :title="markTitle()" @click.stop="jockey.starTask(task, !task.starred)"><Icon :name="mark()" :size="big ? 12.5 : 11" /></button>
+      <span v-else-if="big" class="mark crown" title="Started the sister tasks"><Icon name="crown" :size="12.5" /></span>
       <span class="title">{{ taskName(task) }}</span>
       <span v-if="family || project" class="proj">{{ task.projectName }}</span>
     </span>
@@ -49,11 +58,12 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
         <Icon :name="prIcon(task)" :size="12" />#{{ task.pr }} · <span :class="prState(jockey.prBadge(task)!.state)">{{ jockey.prBadge(task)!.state }}</span>
       </span>
     </span>
-  </button>
+  </div>
 </template>
 
 <style scoped>
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -72,6 +82,15 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
 }
 .card.on {
   background: var(--sel);
+}
+/* a done sister task set aside: greyed until its family is archived */
+.card.inactive > .row {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.card.inactive:hover > .row,
+.card.inactive.on > .row {
+  opacity: 0.7;
 }
 .row {
   display: flex;
@@ -114,9 +133,47 @@ const prIcon = (t: Task) => (t.prState === 'merged' ? 'rebase' : t.prState && t.
   font-size: var(--fs-11-5);
   color: var(--faint);
 }
-.big {
+/* the star or the crown: as wide as its icon in the row, its button 20px around it */
+.mark {
   flex: none;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: -4.5px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--faint);
+}
+.mark.crown {
+  margin: -3.75px;
   color: var(--muted);
 }
+/* no highlight yet: the star shows on hover */
+.mark.off {
+  display: none;
+}
+.card:hover .mark.off,
+.card:focus-visible .mark.off,
+.mark.off:focus-visible {
+  display: flex;
+}
+button.mark:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+}
+/* the status dot under the crown or the star, centred on it (the dot is 7px wide) */
+.card.m-crown :deep(.badge > .dot) {
+  margin-left: 2.75px; /* the crown: 12.5px; the text keeps its gap */
+}
+.card.m-star :deep(.badge > .dot) {
+  margin-left: 2px; /* the star: 11px */
+}
+.mark.hl {
+  color: var(--highlight);
+}
+
 </style>

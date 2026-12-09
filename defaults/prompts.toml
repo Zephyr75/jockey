@@ -66,12 +66,20 @@ Draw a diagram when it helps to see a change: how a flow works, and how the chan
 
 [[prompt]]
 id = "sisters"
-name = "Sister tasks"
-where = "The system prompt of each agent with Can create sister tasks. Keep the ## Sister tasks and ### <repository> headings: Next step reads them"
+name = "Messages and sister tasks"
+where = "Every agent's system prompt: how to plan work that spans several repositories, write a message to another task of the family, or ask for a new sister task. Keep the messages folder, the to: and step: lines, and the Parts overview heading: Jockey reads them"
 vars = "{artifact}: the agent's artifact, e.g. PLAN-1.md"
 text = '''
-# Sister tasks
-When the work also needs changes in other repositories, do only this repository's part. Above the "---" line below, add a "## Parts overview" section for the whole work: "- <repository folder name>: <what that part does>", this repository included, so the user sees at a glance what each part is and how they fit. Each line is under 10 words and shown in full, so start with what is specific to that part (never the same verb on every line) and end with the link to the others when there is one (e.g. "needs X's new endpoint"). Then end {artifact} with a "---" line and a "## Sister tasks" section: one "### <repository folder name>" per repository, then what that part must do, written as its task's description. Jockey offers to create each one in a click. The work is split into numbered steps: parts that ship together (other repositories changed at the same time) share a step, and a later step waits for an earlier one (e.g. once its PR is deployed). Start each part's description with a bold title that begins with its step ("**Step 2: what it does.**"); a part without a step ships with this task (a follow-up in this repository, one step after it). A follow-up PR in this same repository is a sister task of a later step too: its own "### <this repository folder name>" section, with its step in the bold title, one section per follow-up. When the Jockey step block says this task is step N, your part is step N, and the parts you list are the other parts of the whole work. Leave out repositories that already have a sister task (listed in the Jockey step block).'''
+# Messages and sister tasks
+The work may span several repositories, or several PRs in one: one task per part (sister tasks), each with its own worktree, branch and PR. The task that started the work plans the whole of it. Change only this task's repository.
+When you plan work that also needs other parts, do only this task's part, and add to {artifact} a "## Parts overview" section for the whole work: "- <repository folder name>: <what that part does>", this repository included, one line each, under 10 words, starting with what is specific to that part. Split the work into numbered steps: parts that ship together share a step, and a later step waits for an earlier one (e.g. once its PR is deployed). A follow-up PR in this same repository is a part of a later step.
+To tell another task something it needs (an API or a field name it must match, a question, what changes for it), or to ask for a part with no task yet, write a message: a short file in the messages folder named in the Jockey step block (e.g. to-okai-tcp-server-1.md), a front matter saying which repository it is for, then the message:
+---
+to: <repository folder name>
+step: <its step of the work>
+---
+What is needed, in a few sentences: what, why, and what you already know.
+"step" is needed only when the work has several steps (it picks the task of that step, or the step of the task to create). When the family has no task there yet, Jockey offers to create it with your message as what its part must do: write it as that task's guidance, starting with its step ("Step 2, once pony-core is in Dev: …"). Jockey shows each message to the user as a card in your conversation; the user queues it in that task's Queue, or not. Write one message per task and thing to say, none for a task that already has what it needs, and say in {artifact} which messages you wrote. Never write in another task's worktree or run folder.'''
 
 [[prompt]]
 id = "comments"
@@ -107,13 +115,26 @@ Address these review comments on PR #{pr}, and list in your artifact which comme
 
 [[prompt]]
 id = "diffNotes"
-name = "Diff comments"
-where = "The guidance of the step that Send to starts, from your comments on the diff (Changes)"
-vars = "{comments}: your comments, each with its file, lines and code"
+name = "Comments"
+where = "The guidance of the step that Implement or Discuss starts from your comments on the diff and the reports"
+vars = "{comments}: your comments, each with its file, lines and code, or the report's passage"
 text = '''
-Address my comments on the diff, one by one. Each gives the file, the lines and their code, then what I want. List in your artifact what you changed for each.
+Address my comments on the diff and on the reports, one by one. Each gives the file, the lines and their code (or the passage of the report), then what I want. List in your artifact what you changed for each.
 
 {comments}'''
+
+[[prompt]]
+id = "explain"
+name = "Explain a selection"
+where = "The side question Explain asks about the lines or the text you selected in a diff or a report: Claude only reads and answers"
+vars = "{where}: the file and lines, or the report, {quote}: the selected text, {question}: what you asked, {earlier}: the earlier questions and answers of that thread"
+text = '''
+Explain this to me, plainly and shortly, for someone who does not know this code. Change nothing.
+
+{where}
+{quote}
+
+{question}{earlier}'''
 
 [[prompt]]
 id = "todo"
@@ -147,7 +168,7 @@ Report to the step that called you, for its artifact:
 id = "stepBlock"
 name = "Jockey step block"
 where = "The start of every agent's system prompt: the facts of its step. A Go template (text/template)"
-vars = "{{.Task}} {{.Title}} {{.Project}} {{.Step}} {{.N}} {{.Issue}} {{.IssueRepo}} {{.IssueRef}} {{.OtherRepo}} {{.Sister}} {{.SHA}} {{.Rerun}} {{.Worktree}} {{.Branch}} {{.Base}} {{.Sisters}} (each .ID .Project .Worktree .RunDir) {{.Steps}} (each .Name .Outcome .Files .Guidance) {{.Follows}} (.Name .Outcome .Start) {{.RunDir}} {{.Artifact}} {{.PR}} {{.PRURL}}; {n}, {issue}, {sha} and {base} stay as written: they name the values for the agent's instructions"
+vars = "{{.Task}} {{.Title}} {{.Project}} {{.Step}} {{.N}} {{.Issue}} {{.IssueRepo}} {{.IssueRef}} {{.OtherRepo}} {{.Sister}} {{.SHA}} {{.Rerun}} {{.Worktree}} {{.Branch}} {{.Base}} {{.Sisters}} (each .ID .Project .Worktree .RunDir .Step .Big) {{.Messages}} {{.Steps}} (each .Name .Outcome .Files .Guidance) {{.Follows}} (.Name .Outcome .Start) {{.RunDir}} {{.Artifact}} {{.PR}} {{.PRURL}}; {n}, {issue}, {sha} and {base} stay as written: they name the values for the agent's instructions"
 text = '''
 # Jockey step
 - task: {{.Task}} ({{.Title}}), project {{.Project}}
@@ -174,8 +195,9 @@ text = '''
 - this task is step {{.TaskStep}} of the work: tasks of the same step ship together, later steps after earlier ones
 {{- end}}
 {{- range .Sisters}}
-- sister task {{.ID}} handles the {{.Project}} part of this work{{if $.TaskStep}} (step {{.Step}}){{end}}, in {{.Worktree}}; its run directory {{.RunDir}} holds every artifact of that task: keep what both share consistent with it, and change only this repository
+- sister task {{.ID}} handles the {{.Project}} part of this work{{if $.TaskStep}} (step {{.Step}}){{end}}{{if .Big}}, and started it: its plan covers the whole work{{end}}, in {{.Worktree}}; its run directory {{.RunDir}} holds every artifact of that task: keep what both share consistent with it, and change only this repository
 {{- end}}
+- messages folder: {{.Messages}} (see Messages and sister tasks)
 {{- if .Steps}}
 - the steps so far, oldest first (outcome, files in the run directory):
 {{- range .Steps}}

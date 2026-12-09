@@ -4,8 +4,8 @@ import { computed, type Component } from 'vue'
 import {
   Archive, Check, ChevronDown, ChevronRight, Copy, Diff, ExternalLink, Eye, File, FoldVertical, Folder, FolderOpen, GitBranch, GitMerge, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, GripVertical, ListTodo, Maximize2, Menu, UnfoldVertical,
   PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Play, Plus, RotateCw, Search, Settings, Split, Square, SquareTerminal, TriangleAlert, Undo2, X,
-  ArrowDown, ArrowLeft, ArrowUp, Bot, Brain, Flag, UsersRound, ChevronUp, Lightbulb, ListPlus, SendHorizontal, CircleX, Globe, LoaderCircle, MessageSquare, ShieldAlert, Wrench,
-  Monitor, Moon, Sun, CircleDot, Code, TextAlignStart, CircleCheck, CircleDashed, CircleMinus, CornerDownRight, MessageCircleMore, Puzzle, Terminal, Workflow,
+  ArrowDown, ArrowLeft, ArrowUp, Bot, Brain, Crown, UsersRound, ChevronUp, Lightbulb, ListPlus, SendHorizontal, CircleX, Globe, LoaderCircle, MessageSquare, ShieldAlert, Wrench,
+  Monitor, Moon, Sun, CircleDot, Code, TextAlignStart, CircleCheck, CircleDashed, CircleMinus, CornerDownRight, MessageCircleMore, Puzzle, Workflow, MessageCircle, PencilLine, SquarePen, EyeOff, Inbox, Mail, Send, Star,
 } from '@lucide/vue'
 
 const props = withDefaults(defineProps<{ name: string; size?: number; stroke?: number }>(), { size: 14, stroke: 2 })
@@ -13,7 +13,10 @@ const props = withDefaults(defineProps<{ name: string; size?: number; stroke?: n
 const icons: Record<string, Component> = {
   // the chat view
   send: ArrowUp,
-  flag: Flag,
+  crown: Crown, // the big sister
+  'crown-on': Crown, // filled: a highlighted big sister
+  star: Star, // highlight a task or a step
+  'star-on': Star, // filled: highlighted
   sisters: UsersRound,
   'send-msg': SendHorizontal,
   queue: ListPlus,
@@ -23,6 +26,12 @@ const icons: Record<string, Component> = {
   'arrow-down': ArrowDown,
   'arrow-left': ArrowLeft,
   agent: Bot,
+  explain: MessageCircle, // Explain: a speech bubble
+  comment: PencilLine, // Comment: a pencil
+  inactive: EyeOff, // a done sister task set aside
+  inbox: Inbox,
+  mail: Mail,
+  message: Send,
   thinking: Brain,
   error: CircleX,
   globe: Globe,
@@ -30,7 +39,8 @@ const icons: Record<string, Component> = {
   chat: MessageSquare,
   approval: ShieldAlert,
   tool: Wrench,
-  run: Terminal,
+  'edit-file': SquarePen, // an Edit or a Write in the chat: boxed, like a command
+  run: SquareTerminal, // a command: boxed, so the chevron of a folded run of calls never looks like it
   extension: Puzzle,
   delegate: Workflow,
   ask: MessageCircleMore,
@@ -88,7 +98,7 @@ const icons: Record<string, Component> = {
   light: Sun,
   system: Monitor,
 }
-const filled = ['stop'] // solid, like a media button
+const filled = ['stop', 'star-on', 'crown-on'] // solid, like a media button or a mark
 const turned = ['worktree']
 
 const icon = computed(() => icons[props.name])

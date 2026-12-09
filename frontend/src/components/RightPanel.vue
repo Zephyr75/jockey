@@ -114,9 +114,19 @@ async function openRunDir() {
 
 const rebase = () => t.value && jockey.fixWith(t.value, jockey.prompt('rebase', { pr: String(t.value.pr), base: t.value.baseBranch, behind: String(t.value.behind) }))
 
+// Only the big sister archives, with its sister tasks: the first click asks,
+// in words, when it has some. A sister task is set aside (inactive) instead.
+const withSisters = computed(() => (t.value ? jockey.archivedWith(t.value).length : 0))
+const asking = ref('')
 async function archive() {
   const task = t.value
-  if (task) await jockey.attempt('Could not archive', () => api.ArchiveTask(task.id))
+  if (!task) return
+  if (withSisters.value && asking.value !== task.id) {
+    asking.value = task.id
+    return
+  }
+  asking.value = ''
+  await jockey.attempt('Could not archive', () => api.ArchiveTask(task.id))
 }
 </script>
 
@@ -135,7 +145,8 @@ async function archive() {
           <button v-if="!t.archived && !t.worktreeRemoved" class="hb" title="Open in Zed" aria-label="Zed" @click="jockey.openWorktree()"><Icon name="code" /><span class="label">Zed</span></button>
           <button class="hb" title="Open reports folder" aria-label="Reports" @click="openRunDir"><Icon name="folder" /><span class="label">Reports</span></button>
           <button class="hb" :class="{ warn: t.behind && !t.archived, off: !canRebase }" :aria-disabled="!canRebase" :title="rebaseTitle" aria-label="Rebase" @click="canRebase && rebase()"><Icon name="rebase" /><span class="label">Rebase</span></button>
-          <button v-if="!t.archived" class="hb" title="Archive task" aria-label="Archive" @click="archive"><Icon name="archive" /><span class="label">Archive</span></button>
+          <button v-if="!t.archived && t.sister" class="hb" :title="t.inactive ? 'Bring it back: no longer greyed in Tasks' : 'Set this sister task aside once done: it stays greyed in Tasks until its big sister archives the family'" :aria-label="t.inactive ? 'Activate' : 'Inactive'" @click="jockey.setInactive(t, !t.inactive)"><Icon :name="t.inactive ? 'eye' : 'inactive'" /><span class="label">{{ t.inactive ? 'Activate' : 'Inactive' }}</span></button>
+          <button v-else-if="!t.archived" class="hb" :class="{ danger: asking === t.id }" :title="withSisters ? `Archive this task and its ${withSisters} sister task${withSisters > 1 ? 's' : ''}` : 'Archive task'" aria-label="Archive" @click="archive" @blur="asking = ''"><Icon name="archive" /><span class="label">{{ asking === t.id ? `Archive all ${withSisters + 1}?` : 'Archive' }}</span></button>
         </div>
       </div>
 
@@ -156,12 +167,15 @@ async function archive() {
           </span>
           <button class="step" :title="stepInfo(s)" @click="jockey.openStep(t.id, s.id)">
             <span class="name-row">
+              <span v-if="s.starred" class="hlstar" title="Highlighted"><Icon name="star-on" :size="11" /></span>
               <span class="name">{{ s.name }}</span>
               <span v-if="meta(s).text" :class="['meta', meta(s).cls]">{{ meta(s).text }}</span>
               <span v-if="s.skipped || (s.external && s.verdict === 'skipped')" class="meta skipped" :title="s.skipped ? 'Ended by hand' : 'Stopped waiting for Copilot'">skipped</span>
             </span>
           </button>
           <span class="acts">
+            <!-- first: it shows on hover, and the buttons after it stay where they are -->
+            <button class="act icon stog" :class="{ on: s.starred }" :aria-label="s.starred ? `Remove the highlight of ${s.name}` : `Highlight ${s.name}`" :title="s.starred ? 'Remove the highlight' : 'Highlight'" @click="jockey.starStep(s, !s.starred)"><Icon :name="s.starred ? 'star-on' : 'star'" :size="13" /></button>
             <!-- the first click only asks, in words -->
             <button v-if="s.revert" class="act" :class="jockey.confirmRevert === s.id ? 'danger' : 'icon'" :aria-label="jockey.confirmRevert === s.id ? 'Discard its changes?' : `Revert ${s.name}`" :title="`Undo ${s.name} and later steps`" @click="jockey.revertStep(s)">
               <Icon name="revert" :size="13" /><template v-if="jockey.confirmRevert === s.id">Discard its changes?</template>
@@ -260,6 +274,14 @@ async function archive() {
   }
   .hb.warn {
     color: var(--waiting);
+  }
+  .hb.danger,
+  .hb.danger:hover {
+    color: var(--approval);
+  }
+  .compact .hb.danger .label {
+    max-width: none; /* the question shows even when the names don't fit */
+    margin-left: 6px;
   }
   .label {
     margin-left: 6px; /* LABEL_GAP in lib/compact.ts */
@@ -466,6 +488,25 @@ async function archive() {
   }
   .act.icon {
     padding: 0 4px;
+  }
+  /* a highlighted step: a star before its name; the toggle shows on hover */
+  .hlstar {
+    flex: none;
+    align-self: center;
+    display: flex;
+    margin-right: -2px; /* 6px from the name, as on the task cards */
+    color: var(--highlight);
+  }
+  .act.stog {
+    display: none;
+    color: var(--faint);
+  }
+  .row:hover .act.stog,
+  .act.stog:focus-visible {
+    display: flex;
+  }
+  .act.stog.on {
+    color: var(--highlight);
   }
   .act:hover {
     background: var(--hover);

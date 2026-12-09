@@ -892,9 +892,9 @@ func TestStatus(t *testing.T) {
 		"done":           {open, []StepView{step("push", 1, store.Done, ""), {Step: store.Step{Agent: copilotAgent, N: 1, State: store.Done}, Name: "Copilot 1", External: true}}, "done", "Copilot 1 · Success"},
 		"failure":        {store.Task{}, []StepView{step("impl", 1, store.Done, ""), step("review", 1, store.Done, store.Failure)}, "failed", "Review 1 · Failure"},
 		"running":        {open, []StepView{step("impl", 2, store.Running, "")}, "running", "Implement 2 · Running"},
-		"merged":         {store.Task{PRNumber: 7, PRState: "merged"}, []StepView{step("impl", 1, store.Done, "")}, "done", "PR merged"},
-		"closed":         {store.Task{PRNumber: 7, PRState: "closed"}, []StepView{step("impl", 1, store.Failed, "")}, "done", "PR closed"},
-		"merged idle":    {store.Task{PRNumber: 7, PRState: "merged"}, []StepView{step("impl", 2, store.Idle, "")}, "done", "PR merged"},
+		"merged":         {store.Task{PRNumber: 7, PRState: "merged"}, []StepView{step("impl", 1, store.Done, "")}, "done", "Implement 1 · Success"},
+		"closed":         {store.Task{PRNumber: 7, PRState: "closed"}, []StepView{step("impl", 1, store.Failed, "")}, "failed", "Implement 1 · Failure"},
+		"merged idle":    {store.Task{PRNumber: 7, PRState: "merged"}, []StepView{step("impl", 2, store.Idle, "")}, "waiting", "Implement 2 · Waiting"},
 		"merged running": {store.Task{PRNumber: 7, PRState: "merged"}, []StepView{step("impl", 2, store.Running, "")}, "running", "Implement 2 · Running"},
 		"waiting":        {open, []StepView{step("impl", 2, store.Idle, "")}, "waiting", "Implement 2 · Waiting"},
 		"approval":       {store.Task{}, []StepView{step("impl", 1, store.Approval, "")}, "approval", "Implement 1 · Waiting"},
@@ -1275,7 +1275,7 @@ func TestAgentContext(t *testing.T) {
 	if titles[0] != "System prompt" || titles[len(titles)-1] != "Command /jockey:impl" {
 		t.Fatalf("parts: %v", titles)
 	}
-	for _, want := range []string{"# Jockey step", "# How a step works", "# Writing", "# Code changes", "# Diagrams", "IMPLEMENT-1.html", "# Sister tasks", "You are the Jockey **Implement** agent"} {
+	for _, want := range []string{"# Jockey step", "# How a step works", "# Writing", "# Code changes", "# Diagrams", "IMPLEMENT-1.html", "# Messages and sister tasks", "You are the Jockey **Implement** agent"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no %q in the context", want)
 		}
@@ -1441,22 +1441,6 @@ func TestEditsOutsideTheWorktree(t *testing.T) {
 	}
 }
 
-func TestPlanRepos(t *testing.T) {
-	body := "# Goal\nx\n\n## Other repositories\n\n- okai-tcp-server: echo the pause id\n- **FirebaseFunctions** — forward it\n\n## Out of scope\n- nope: not a repo line\n"
-	got := planRepos(body)
-	if len(got) != 2 || got[0].Repo != "okai-tcp-server" || got[0].Scope != "echo the pause id" || got[1].Repo != "FirebaseFunctions" || got[1].Scope != "forward it" {
-		t.Fatalf("plan repos: %+v", got)
-	}
-	body = "# Goal\nx\n\n---\n\n## Sister tasks\n\n### `okai-tcp-server`\n\nEcho the pause id in the ack.\nKeep the field name.\n\n### FirebaseFunctions\nForward it.\n"
-	got = planRepos(body)
-	if len(got) != 2 || got[0].Repo != "okai-tcp-server" || got[0].Scope != "Echo the pause id in the ack.\nKeep the field name." || got[1].Repo != "FirebaseFunctions" || got[1].Scope != "Forward it." {
-		t.Fatalf("sister tasks: %+v", got)
-	}
-	if planRepos("# Goal\n- a: b\n") != nil {
-		t.Fatal("repos without the section")
-	}
-}
-
 func TestPartsOverview(t *testing.T) {
 	body := "# Goal\nx\n\n## Parts overview\n\n- core: adds the flag; needs nothing\n- **okai-tcp-server** — echoes it, needs core's flag\n\n---\n\n## Sister tasks\n\n### okai-tcp-server\nEcho it.\n"
 	got := partsOverview(body)
@@ -1465,52 +1449,6 @@ func TestPartsOverview(t *testing.T) {
 	}
 	if partsOverview("# Goal\n- a: b\n") != nil {
 		t.Fatal("parts without the section")
-	}
-}
-
-func TestSisterTask(t *testing.T) {
-	t.Setenv("FAKE_SISTER", "okai-tcp-server")
-	a, repo := newTestApp(t)
-	other := filepath.Join(filepath.Dir(repo), "okai-tcp-server")
-	os.MkdirAll(other, 0o755)
-	run(t, other, "git", "init", "-q", "-b", "master")
-	run(t, other, "git", "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init")
-
-	tv, _ := a.CreateTask("core", "", "pause ids end to end", "", true, nil)
-	waitFor(t, "plan", func() bool { return stepState(a, store.StepID(tv.ID, "plan-1")) == store.Done })
-	v, _ := a.GetTask(tv.ID)
-	if len(v.Next.Sisters) != 1 || v.Next.Sisters[0].Project != "" {
-		t.Fatalf("offer before the project exists: %+v", v.Next.Sisters)
-	}
-	if _, err := a.CreateSister(tv.ID, "okai-tcp-server"); err == nil {
-		t.Fatal("created a sister without its project")
-	}
-	if err := a.SaveProject(settings.Project{ID: "okai", Name: "okai-tcp-server", Path: other, BaseBranch: "master"}); err != nil {
-		t.Fatal(err)
-	}
-	sv, err := a.CreateSister(tv.ID, "okai-tcp-server")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sv.Project != "okai" || sv.Branch != v.Branch {
-		t.Fatalf("sister: %+v", sv.Task)
-	}
-	waitFor(t, "sister plan", func() bool { return stepState(a, store.StepID(sv.ID, "plan-1")) == store.Done })
-	md, _ := os.ReadFile(filepath.Join(sv.RunDir, "TASK.md"))
-	if !strings.Contains(string(md), "Handle only the okai-tcp-server part: echo the pause id") || !strings.Contains(string(md), filepath.Join(tv.RunDir, "PLAN-1.md")) {
-		t.Fatalf("sister TASK.md: %s", md)
-	}
-	for id, other := range map[string]string{tv.ID: sv.ID, sv.ID: tv.ID} {
-		x, _ := a.GetTask(id)
-		if len(x.Sisters) != 1 || x.Sisters[0].ID != other || len(x.Next.Sisters) != 0 {
-			t.Fatalf("%s: sisters %+v, offers %+v", id, x.Sisters, x.Next.Sisters)
-		}
-	}
-	// Each sister's agents may read the other's run folder and know about it.
-	task, _ := a.db.Task(sv.ID)
-	spec := a.spec(launch{task: task, proj: a.projectOf(task), agent: agentFor(a.settings.Agents(), "impl"), step: store.Step{ID: sv.ID + "/impl-1", Key: "impl-1", N: 1}})
-	if !slices.Contains(spec.Args, tv.RunDir) || !strings.Contains(strings.Join(spec.Args, " "), "sister task "+tv.ID+" handles the pony-core part") {
-		t.Fatalf("sister spec: %v", spec.Args)
 	}
 }
 
@@ -1725,7 +1663,7 @@ func TestCommonIssuesRepo(t *testing.T) {
 	}
 	p, _ := a.settings.Project("core")
 	block := a.stepBlock(launch{task: task, proj: p, agent: settings.Agent{ID: "push", Name: "Push", Writes: "PUSH.md"}, step: store.Step{N: 1}}, "/run", "/wt")
-	if !strings.Contains(block, "refer to it as org/issues#42") || strings.Contains(block, "sister task") || !strings.Contains(block, "in every reply") {
+	if !strings.Contains(block, "refer to it as org/issues#42") || strings.Contains(block, "- sister task") || !strings.Contains(block, "in every reply") {
 		t.Fatalf("step block:\n%s", block)
 	}
 	task.Sister = true
@@ -1777,93 +1715,6 @@ func TestStepFilesOfCopilot(t *testing.T) {
 	files := a.stepFiles(store.Step{Agent: copilotAgent, N: 2})
 	if len(files) != 1 || !strings.HasPrefix(files[0], "FEEDBACK-2.md") {
 		t.Fatalf("Copilot's files: %q", files)
-	}
-}
-
-// A plan can list several follow-up PRs in the task's own repository: each is
-// offered, on its own branch and slug, and once.
-func TestSisterTaskInOwnRepo(t *testing.T) {
-	a, _ := newTestApp(t)
-	tv, _ := a.CreateTask("core", "", "move the handlers", "", false, nil)
-	os.MkdirAll(tv.RunDir, 0o755)
-	body := "---\nstatus: done\n---\n# What changed\nx\n\n---\n\n## Sister tasks\n\n" +
-		"### pony-core\n\n**PR 2 of #1: switch the subscriptions.** Change pubsub.yaml.\n\n" +
-		"### pony-core\n\n**PR 3 of #1: remove the old routes.** Delete them.\n"
-	os.WriteFile(filepath.Join(tv.RunDir, "DISCUSS-1.md"), []byte(body), 0o644)
-	_ = a.db.SaveStep(store.Step{ID: store.StepID(tv.ID, "discuss-1"), TaskID: tv.ID, Key: "discuss-1", Agent: "discuss", N: 1, Seq: 1, State: store.Done})
-	v, _ := a.GetTask(tv.ID)
-	if len(v.Next.Sisters) != 2 || v.Next.Sisters[0].Key == v.Next.Sisters[1].Key || v.Next.Sisters[0].Part != "PR 2 of #1: switch the subscriptions" {
-		t.Fatalf("offers: %+v", v.Next.Sisters)
-	}
-	sv, err := a.CreateSister(tv.ID, v.Next.Sisters[0].Key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sv.Project != "core" || sv.Branch != tv.Branch+"-pr2" || sv.Slug != tv.Slug+"-pr2" || sv.Title != "PR 2 of #1: switch the subscriptions" || !sv.Sister {
-		t.Fatalf("follow-up: %+v", sv.Task)
-	}
-	v, _ = a.GetTask(tv.ID)
-	if len(v.Next.Sisters) != 1 || !strings.HasPrefix(v.Next.Sisters[0].Part, "PR 3") {
-		t.Fatalf("offers left: %+v", v.Next.Sisters)
-	}
-	if len(v.Sisters) != 1 || v.Sisters[0].ID != sv.ID || v.Sisters[0].Part != sv.Title {
-		t.Fatalf("sisters: %+v", v.Sisters)
-	}
-	// The task started the work (step 1); the follow-ups are the steps their plans name.
-	if v.Step != 1 || v.Sisters[0].Step != 2 || v.Next.Sisters[0].Step != 3 {
-		t.Fatalf("steps: task %d, sister %d, offer %d", v.Step, v.Sisters[0].Step, v.Next.Sisters[0].Step)
-	}
-	x, _ := a.GetTask(sv.ID)
-	if x.Part != sv.Title || len(x.Sisters) != 1 || x.Sisters[0].ID != tv.ID {
-		t.Fatalf("follow-up view: part %q, sisters %+v", x.Part, x.Sisters)
-	}
-	if x.Step != 2 || x.Sisters[0].Step != 1 {
-		t.Fatalf("follow-up steps: %d, its sister %d", x.Step, x.Sisters[0].Step)
-	}
-}
-
-func TestDeclaredStep(t *testing.T) {
-	for scope, want := range map[string]int{
-		"**Step 2: switch the subscriptions.** Change it.": 2,
-		"**PR 3 of #1: remove the routes.** Delete them.":  3,
-		"**step #4: later.**":                              4,
-		"Change the handlers in step 2 of the rollout.":    2,
-		"Change the handlers.\nStep 5 is elsewhere.":       0, // only the first line says it
-		"**Switch the subscriptions.** Change it.":         0,
-		"": 0,
-	} {
-		if got := declaredStep(scope); got != want {
-			t.Errorf("%q: %d, want %d", scope, got, want)
-		}
-	}
-}
-
-// A part without a step ships with the task that asks, and a follow-up in its
-// own repository comes one step after it.
-func TestOfferedStepsDefault(t *testing.T) {
-	a, repo := newTestApp(t)
-	dir := filepath.Join(filepath.Dir(repo), "groom")
-	os.MkdirAll(dir, 0o755)
-	run(t, dir, "git", "init", "-q", "-b", "main")
-	run(t, dir, "git", "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init")
-	if err := a.SaveProject(settings.Project{ID: "groom", Name: "groom", Path: dir, BaseBranch: "main"}); err != nil {
-		t.Fatal(err)
-	}
-	tv, _ := a.CreateTask("core", "", "split it", "", false, nil)
-	os.MkdirAll(tv.RunDir, 0o755)
-	body := "---\nstatus: done\n---\n# Plan\n\n---\n\n## Sister tasks\n\n### groom\n\nDo the groom part.\n\n### pony-core\n\n**Clean up afterwards.** Remove the flag.\n"
-	os.WriteFile(filepath.Join(tv.RunDir, "PLAN-1.md"), []byte(body), 0o644)
-	_ = a.db.SaveStep(store.Step{ID: store.StepID(tv.ID, "plan-1"), TaskID: tv.ID, Key: "plan-1", Agent: "plan", N: 1, Seq: 1, State: store.Done})
-	v, _ := a.GetTask(tv.ID)
-	steps := map[string]int{}
-	for _, o := range v.Next.Sisters {
-		steps[o.Repo] = o.Step
-	}
-	if len(v.Next.Sisters) != 2 || steps["groom"] != 1 || steps["pony-core"] != 2 {
-		t.Fatalf("offers: %+v", v.Next.Sisters)
-	}
-	if v.Step != 0 {
-		t.Fatalf("a task without sister tasks has no step: %d", v.Step)
 	}
 }
 
@@ -1965,14 +1816,7 @@ func TestSistersKnowEachOther(t *testing.T) {
 	if got := ids(a.sisters(b.ID)); !slices.Contains(got, c.ID) || !slices.Contains(got, main.ID) || len(got) != 2 {
 		t.Fatalf("sisters of B = %v", got)
 	}
-	// B's plan asks for the ff part again: the group already has it.
-	plan := store.Step{ID: store.StepID(b.ID, "plan-1"), TaskID: b.ID, Key: "plan-1", Agent: "plan", N: 1, Seq: 1, State: store.Done}
-	a.db.SaveStep(plan)
-	os.WriteFile(filepath.Join(b.RunDir, "PLAN-1.md"), []byte("---\nstatus: done\n---\n\n# Plan\n\n---\n\n## Sister tasks\n\n### ff\n\nDo the ff part.\n"), 0o644)
-	v, _ := a.GetTask(b.ID)
-	if len(v.Next.Sisters) != 0 {
-		t.Fatalf("offered again: %+v", v.Next.Sisters)
-	}
+
 }
 
 // A failed step can be marked done, to go on without fixing it.

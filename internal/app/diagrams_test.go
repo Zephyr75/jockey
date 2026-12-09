@@ -52,30 +52,6 @@ func TestDiagramPages(t *testing.T) {
 	}
 }
 
-// Agents with Sisters on (Plan and Implement by default) can ask for sister
-// tasks; the others cannot.
-func TestSisterOffersFromAllowedAgents(t *testing.T) {
-	a, _ := newTestApp(t)
-	tv, _ := a.CreateTask("core", "", "two repos", "", false, nil)
-	os.MkdirAll(tv.RunDir, 0o755)
-	ask := "---\nstatus: done\n---\n# What changed\nx\n\n---\n\n## Sister tasks\n\n### %s\n\nEcho it.\n"
-	for i, s := range []struct{ key, agent, file, repo string }{{"impl-1", "impl", "IMPLEMENT-1.md", "okai-tcp-server"}, {"review-1", "review", "REVIEW-1.md", "FirebaseFunctions"}} {
-		os.WriteFile(filepath.Join(tv.RunDir, s.file), []byte(strings.ReplaceAll(ask, "%s", s.repo)), 0o644)
-		_ = a.db.SaveStep(store.Step{ID: store.StepID(tv.ID, s.key), TaskID: tv.ID, Key: s.key, Agent: s.agent, N: 1, Seq: i + 1, State: store.Done})
-	}
-	v, _ := a.GetTask(tv.ID)
-	if len(v.Next.Sisters) != 1 || v.Next.Sisters[0].Repo != "okai-tcp-server" || !strings.HasSuffix(v.Next.Sisters[0].From, "IMPLEMENT-1.md") {
-		t.Fatalf("offers: %+v", v.Next.Sisters)
-	}
-	task, _ := a.db.Task(tv.ID)
-	for id, want := range map[string]bool{"impl": true, "review": false} {
-		ag, _ := a.settings.Agent(id)
-		if strings.Contains(a.stepBlock(launch{task: task, proj: a.projectOf(task), agent: ag, step: store.Step{N: 1}}, "/run", "/wt"), "# Sister tasks") != want {
-			t.Errorf("%s: sister rules %v", id, !want)
-		}
-	}
-}
-
 // An agent can ask the user in a form (the step waits for them) and commit
 // the work itself: jockey records the commit as the step's.
 func TestFormThenCommit(t *testing.T) {
@@ -204,5 +180,22 @@ func TestPRMarkdown(t *testing.T) {
 	}
 	if strings.Contains(got, "archify") || strings.Contains(got, "<picture") {
 		t.Fatalf("comment or picture left in:\n%s", got)
+	}
+}
+
+// A comment can be on a report, with the text selected; the notes keep their kind and quote.
+func TestNotesKeepKindAndQuote(t *testing.T) {
+	a, _ := newTestApp(t)
+	tv, _ := a.CreateTask("core", "", "comment", "", false, nil)
+	in := []Note{
+		{ID: "1", Path: "a/b.go", Side: "new", From: 3, To: 4, Code: "+x\n+y", Text: "why"},
+		{ID: "2", Kind: "report", Path: "IMPLEMENT-1.md", Side: "new", From: 2, To: 2, Quote: "Added withRetry", Text: "say more"},
+	}
+	if err := a.SetNotes(tv.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	got := a.notesOf(tv.ID)
+	if len(got) != 2 || got[0].Kind != "" || got[1].Kind != "report" || got[1].Quote != "Added withRetry" || got[1].Text != "say more" {
+		t.Fatalf("notes: %+v", got)
 	}
 }

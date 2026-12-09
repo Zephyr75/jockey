@@ -100,9 +100,10 @@ func (a *App) stepBlock(l launch, runDir, wt string) string {
 			d.OtherRepo, d.IssueRef = true, l.task.IssueRepo+"#"+l.task.Issue
 		}
 	}
+	d.Messages = filepath.Join(runDir, messagesDir)
 	for _, x := range a.sisters(l.task.ID) {
 		xp := a.projectOf(x)
-		d.Sisters = append(d.Sisters, sisterData{ID: x.ID, Project: xp.Name, Worktree: worktreePath(xp, x), RunDir: a.runDir(xp, x), Step: a.stepOf(x)})
+		d.Sisters = append(d.Sisters, sisterData{ID: x.ID, Project: xp.Name, Worktree: worktreePath(xp, x), RunDir: a.runDir(xp, x), Step: a.stepOf(x), Big: !x.Sister})
 	}
 	if sis := a.sisters(l.task.ID); a.manySteps(l.task, sis) {
 		d.TaskStep = a.stepOf(l.task) // only when the work has several steps
@@ -126,9 +127,7 @@ func (a *App) stepBlock(l launch, runDir, wt string) string {
 	// instructions only say what is special to it.
 	vars := map[string]string{"artifact": art, "stem": strings.TrimSuffix(art, filepath.Ext(art))}
 	ids := []string{settings.PromptStep, settings.PromptWriting, settings.PromptCode, settings.PromptDiagrams}
-	if l.agent.Sisters {
-		ids = append(ids, settings.PromptSisters)
-	}
+	ids = append(ids, settings.PromptSisters) // messages: any task may need another repository
 	if l.task.PRNumber > 0 {
 		ids = append(ids, settings.PromptComments)
 	}
@@ -154,7 +153,8 @@ type blockData struct {
 	OtherRepo, Sister, Rerun    bool
 	SHA, Worktree, Branch, Base string
 	Sisters                     []sisterData
-	TaskStep                    int // its step of the work, when it has sister tasks
+	TaskStep                    int    // its step of the work, when it has sister tasks
+	Messages                    string // the folder where the agent writes its messages
 	Steps                       []stepData
 	Follows                     *followData
 	RunDir, Artifact, PRURL     string
@@ -164,6 +164,7 @@ type blockData struct {
 type sisterData struct {
 	ID, Project, Worktree, RunDir string
 	Step                          int
+	Big                           bool // the task that started the work: it closes the issue
 }
 
 type stepData struct{ Name, Outcome, Files, Guidance string }

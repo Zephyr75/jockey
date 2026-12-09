@@ -8,6 +8,7 @@ import type { Artifact } from '../../lib/types'
 import Dropdown from '../ui/Dropdown.vue'
 import Icon from '../ui/Icon.vue'
 import ArtifactView from '../ArtifactView.vue'
+import ReportThreads from '../review/ReportThreads.vue'
 import Splitter from '../ui/Splitter.vue'
 import { SIDEBAR, useSidebar } from '../../lib/sidebar'
 
@@ -39,6 +40,7 @@ const sb = useSidebar('artifact', 220)
 const close = () => jockey.closeArtifactPopup()
 const box = ref<HTMLDivElement>()
 const scroll = ref<HTMLDivElement>()
+const view = ref<InstanceType<typeof ArtifactView>>()
 onMounted(() => box.value?.focus())
 
 // Up and down move through the steps.
@@ -76,7 +78,10 @@ function key(e: KeyboardEvent) {
         <div class="page">
           <p v-if="!art" class="empty">Loading…</p>
           <p v-else-if="!art.exists" class="empty">{{ art.file || 'The artifact' }} has not been written yet.</p>
-          <ArtifactView v-else :art="art" :task="task?.id ?? ''" :zoom="1.6" />
+          <template v-else>
+            <ArtifactView ref="view" :art="art" :task="task?.id ?? ''" :zoom="1.6" />
+            <ReportThreads :root="view?.body" :path="art.file" />
+          </template>
         </div>
       </div>
     </div>

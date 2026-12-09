@@ -7,7 +7,8 @@ import { api, errorText, isDesktop, on } from './api'
 import { actionFor } from './keymap'
 import { copyText } from './window'
 import { modes, themeDef, themes } from './themes'
-import { unsuccessful, type Option, type Proc, type Settings, type Step, type TabRef, type Task, type Agent, type Note, type Todo, type StatusKind, type ThemeMode, fill } from './types'
+import { commentsText, earlierText, newId, whereLong, type Anchor, type Ask, type Composer, type Kind } from './review'
+import { unsuccessful, type Message, type Option, type Proc, type Settings, type Step, type TabRef, type Task, type Agent, type Note, type Todo, type StatusKind, type ThemeMode, fill } from './types'
 
 export type Overlay = 'none' | 'palette' | 'scope' | 'new' | 'activity' | 'views' | 'todos'
 export type ScopeMode = 'project' | 'worktree' | 'branch'
@@ -80,7 +81,7 @@ class Jockey {
   view: 'board' | 'settings' = 'board'
   settingsTab: SettingsTab = 'general'
   overlay: Overlay = 'none'
-  rightTab: 'preview' | 'changes' | 'todos' = 'preview'
+  rightTab: 'preview' | 'changes' | 'todos' | 'queue' = 'preview'
   todos: Todo[] = [] // Others: the todos of no task
   hideDone = false // the todo lists hide the done items (Todos tab and pop-up)
   /** Steps whose session another process still runs (the resume guard). */
@@ -697,16 +698,24 @@ class Jockey {
 
   closeArtifactPopup() {
     this.artifactOf = ''
-    if (!this.diffOf) this.overlay = 'none'
+    if (!this.diffOf) this.leaveViews()
   }
   closeDiffPopup() {
     this.diffOf = null
-    if (!this.artifactOf) this.overlay = 'none'
+    if (!this.artifactOf) this.leaveViews()
   }
+  /** Closes both popups (the comments are already in the Queue). */
   closeViews() {
+    this.closeViewsNow()
+  }
+  closeViewsNow() {
     this.artifactOf = ''
     this.diffOf = null
+    this.leaveViews()
+  }
+  private leaveViews() {
     this.overlay = 'none'
+    this.resetReview()
   }
 
   /** run starts opt's step with the guidance typed in Next step, or the given one. */
@@ -780,8 +789,10 @@ class Jockey {
     return true
   }
 
-  /** todoAgent: the agent a todo's play button starts, the first fixer (Implement by default). */
+  /** todoAgent: the agent a todo's or a queued item's play button starts, the first fixer (Implement by default). */
   todoAgent(t: Task): Agent | undefined {
+    // a task not started yet starts with its first agent (Plan)
+    if (!t.steps.length) return this.settings?.agents.find((a) => !a.builtin)
     return this.fixers(t)[0]
   }
 
@@ -799,12 +810,187 @@ class Jockey {
     return this.fixWith(t, this.prompt('todo', { todo: todo.text }) || todo.text, this.todoAgent(t))
   }
 
-  /** setNotes saves the task's comments on the diff. */
+  /** setNotes saves the task's comments on the diffs and reports. */
   async setNotes(t: Task, notes: Note[]) {
     t.notes = notes
     await this.attempt('Could not save the comments', () => api.SetNotes(t.id, JSON.parse(JSON.stringify(notes))))
   }
 
+  // ---- text selected in a diff or a report: explained (read-only) or commented (queued for a step) ----
+
+  /** The explanations asked in the open popups: Claude only reads, and they go with the popups. */
+  asks: Ask[] = []
+  /** The text just selected, waiting for a choice in the toolbar under it: Explain or Comment. */
+  selection: Anchor | null = null
+  /** The card open under a selection. */
+  composer: Composer | null = null
+  /** The list of queued comments (the tray) is open. */
+  trayOpen = false
+
+  /** The task of the open popups. */
+  get viewTask(): Task | undefined {
+    const step = this.diffOf?.step || this.artifactOf
+    return this.tasks.find((t) => t.steps.some((s) => s.id === step))
+  }
+  /** The comments waiting for a step, from both popups. */
+  get queued(): Note[] {
+    return this.viewTask?.notes ?? []
+  }
+
+  /** What is open on a file's diff or on a report: the card, the explanations, the queued comments. */
+  threadsOf(kind: Kind, path: string) {
+    return {
+      comp: this.composer && this.composer.sel.kind === kind && this.composer.sel.path === path ? this.composer.sel : null,
+      pending: this.selection && this.selection.kind === kind && this.selection.path === path ? this.selection : null,
+      asks: this.asks.filter((a) => a.kind === kind && a.path === path),
+      notes: this.queued.filter((n) => (n.kind ?? 'diff') === kind && n.path === path),
+    }
+  }
+
+  /** Text was selected: a toolbar offers to explain it or to comment on it. */
+  select(a: Anchor) {
+    this.composer = null
+    this.selection = a
+  }
+  /** The toolbar's choice opens the card, under the selection. */
+  compose(mode: 'explain' | 'comment') {
+    if (!this.selection) return
+    this.composer = { sel: this.selection, mode, text: '' }
+    this.selection = null
+  }
+  cancelComposer() {
+    this.composer = null
+  }
+  async submitComposer() {
+    const c = this.composer
+    if (!c) return
+    const text = c.text.trim()
+    if (c.mode === 'comment') {
+      if (!text) return
+      this.composer = null
+      await this.addNote(c.sel, text)
+      return
+    }
+    this.composer = null
+    await this.explain(c.sel, text)
+  }
+  /** addNote queues a comment on a selection for the next step. */
+  async addNote(a: Anchor, text: string) {
+    const t = this.viewTask
+    if (!t) return
+    await this.setNotes(t, [...t.notes, { id: newId(), kind: a.kind, path: a.path, side: a.side, from: a.from, to: a.to, code: a.code, quote: a.quote, text }])
+  }
+  /** updateNote changes the text of a queued comment. */
+  async updateNote(id: string, text: string) {
+    const t = this.taskOfNote(id)
+    if (t) await this.setNotes(t, t.notes.map((n) => (n.id === id ? { ...n, text } : n)))
+  }
+  async removeNote(id: string) {
+    const t = this.taskOfNote(id)
+    if (!t) return
+    await this.setNotes(t, t.notes.filter((n) => n.id !== id))
+    if (!this.queued.length) this.trayOpen = false
+  }
+
+  // ---- sister families, the Queue and the messages ----
+
+  /** The tasks of t's family by step, the big sister first in its step; t alone without one. */
+  family(t: Task): Task[] {
+    return (this.sisterGroups.get(t.id) ?? [t.id]).map((id) => this.task(id)).filter((x): x is Task => !!x).sort((a, b) => (a.step || 1) - (b.step || 1) || Number(a.sister) - Number(b.sister))
+  }
+  /** The sister tasks the big sister t archives with it (none for a sister). */
+  archivedWith(t: Task): Task[] {
+    return t.sister ? [] : this.family(t).filter((x) => x.id !== t.id && !x.archived)
+  }
+  /** setInactive sets a done sister task aside (greyed in Tasks), or back. */
+  async setInactive(t: Task, inactive: boolean) {
+    await this.attempt(inactive ? 'Could not set it aside' : 'Could not bring it back', () => api.SetInactive(t.id, inactive))
+  }
+  /** star highlights a task in the left panel, or a step in the Steps panel, or no longer. */
+  async starTask(t: Task, on: boolean) {
+    t.starred = on
+    await this.attempt('Could not change the highlight', () => api.StarTask(t.id, on))
+  }
+  async starStep(s: Step, on: boolean) {
+    s.starred = on
+    await this.attempt('Could not change the highlight', () => api.StarStep(s.id, on))
+  }
+  taskOfNote(id: string): Task | undefined {
+    return this.tasks.find((t) => t.notes.some((n) => n.id === id))
+  }
+  async patchNote(id: string, p: Partial<Note>) {
+    const t = this.taskOfNote(id)
+    if (t) await this.setNotes(t, t.notes.map((n) => (n.id === id ? { ...n, ...p } : n)))
+  }
+  /** startNote starts the task's step (Implement; Plan before any step) on one queued item, which then leaves the queue. */
+  async startNote(n: Note) {
+    const t = this.taskOfNote(n.id)
+    const agent = t && this.todoAgent(t)
+    if (!t || !agent) return
+    const guidance = n.kind === 'message' ? `A message from ${n.senderName}: ${n.text}` : this.prompt('diffNotes', { comments: commentsText([n]) })
+    const rest = t.notes.filter((x) => x.id !== n.id)
+    this.closeViewsNow()
+    if (await this.fixWith(t, guidance, agent)) await this.setNotes(t, rest)
+  }
+  /** sendMessage queues a message an agent of task wrote (text as the card has it) in the Queue of the task it is for,
+   *  creating that sister task first when needed. Returns that task's id, '' when it failed. */
+  async sendMessage(task: string, m: Message, text: string, urgent: boolean): Promise<string> {
+    const what = m.create ? `create the ${m.toName} task` : `queue the message in ${m.toName}`
+    return (await this.attempt('Could not ' + what, () => api.SendMessage(task, m.file, text, urgent))) ?? ''
+  }
+  async dismissMessage(task: string, m: Message, dismiss: boolean) {
+    await this.attempt('Could not dismiss the message', () => api.DismissMessage(task, m.file, dismiss))
+  }
+  /** The name of a task, for a queued item's source and a card's button. */
+  shortName(t: Task): string {
+    return t.step ? `${t.step} · ${t.projectName}` : t.projectName
+  }
+  /** The step whose session answers: the popup's, or the last that has one (Copilot's has none). */
+  private explainStep(): string {
+    const id = this.diffOf?.step || this.artifactOf
+    const t = this.viewTask
+    const s = t?.steps.find((x) => x.id === id)
+    if (s && !s.external && s.session) return s.id
+    return [...(t?.steps ?? [])].reverse().find((x) => !x.external && x.session)?.id ?? id
+  }
+  /** explain asks Claude about a selection, in a side question: read-only, nothing is saved in the session. */
+  async explain(a: Anchor, question: string) {
+    const ask: Ask = { ...a, id: newId(), step: this.explainStep(), thread: [] }
+    if (question) ask.thread.push({ role: 'user', text: question, state: 'done' })
+    ask.thread.push({ role: 'ai', text: '', state: 'busy' })
+    this.asks.push(ask)
+    await this.answer(this.asks[this.asks.length - 1], question)
+  }
+  /** follow asks more in an explanation's thread. */
+  async follow(ask: Ask, question: string) {
+    const earlier = earlierText(ask.thread)
+    ask.thread.push({ role: 'user', text: question, state: 'done' }, { role: 'ai', text: '', state: 'busy' })
+    ask.open = true
+    await this.answer(ask, question, earlier)
+  }
+  private async answer(ask: Ask, question: string, earlier = '') {
+    const quote = ask.kind === 'report' ? ask.quote.split('\n').map((l) => '> ' + l).join('\n') : '```diff\n' + ask.code + '\n```'
+    const text = this.prompt('explain', { where: whereLong(ask), quote, question: question || 'What does it do, and why?', earlier })
+    const msg = ask.thread[ask.thread.length - 1]
+    try {
+      msg.text = await api.SideQuestion(ask.step, text)
+      msg.state = 'done'
+    } catch (e) {
+      msg.text = errorText(e)
+      msg.state = 'error'
+    }
+  }
+  dismissAsk(id: string) {
+    this.asks = this.asks.filter((a) => a.id !== id)
+  }
+
+  /** The popups end: nothing explained or half written stays. */
+  private resetReview() {
+    this.asks = []
+    this.composer = null
+    this.selection = null
+    this.trayOpen = false
+  }
   /** setTodos saves a task's todo list (shared with its sister tasks), or Others when task is null. */
   async setTodos(t: Task | null, todos: Todo[]) {
     if (t) for (const id of this.sisterGroups.get(t.id) ?? [t.id]) { const x = this.task(id); if (x) x.todos = todos } // sister tasks share one list
@@ -947,7 +1133,8 @@ class Jockey {
         this.view = this.view === 'settings' ? 'board' : 'settings'
         return
       case 'close':
-        if (this.overlay !== 'none') this.overlay = 'none'
+        if (this.overlay === 'views') this.closeViews()
+        else if (this.overlay !== 'none') this.overlay = 'none'
         else if (this.view === 'settings') this.view = 'board'
         return
     }

@@ -206,6 +206,7 @@ export interface Step {
   sha: string
   verdict: string
   skipped?: boolean // ended by the check or cross button
+  starred?: boolean // highlighted in the Steps panel
   modelSet?: string // the model picked in the chat view for this session
   effortSet?: string // likewise its effort
   model: string
@@ -233,21 +234,12 @@ export interface Option {
 }
 
 /** A repository the plan also needs (or a follow-up in the task's own one); project is '' until it is a jockey project. */
-export interface SisterOffer {
-  repo: string
-  key: string // what to create it by: the repository, or the repository and the title of a follow-up in the task's own one
-  scope: string
-  part: string // its line in the plan's overview
-  project: string
-  step: number // the step of the work it belongs to
-}
 
 export interface Next {
   options: Option[]
   text: string
   warning: string // e.g. the plan lists options: name one in the guidance
   elsewhere: string[] // repositories outside the worktree with uncommitted agent edits
-  sisters: SisterOffer[] // repositories the plan also needs, with no sister task yet
   ghost: { name: string; after: string } | null
 }
 
@@ -258,6 +250,8 @@ export interface Task {
   issue: string
   issueRepo: string // the repository holding the issue, when not the project's (a sister task)
   sister: boolean // created as a sister task; the family's task without it started the others
+  inactive?: boolean // a sister task set aside once done: greyed in Tasks until its family is archived
+  starred?: boolean // highlighted in the left panel, until archived
   sisters: { id: string; project: string; part: string; step: number }[] // tasks for the other repositories of the same work, with what each does and its step
   step: number // its step of the work, in a family of sister tasks (0 for a task alone): its name starts with it
   part: string // what this task's part of the work does, in a line
@@ -387,11 +381,16 @@ export interface Feedback {
 /** The user's comment on lines of a diff, kept with the task until sent to a step. */
 export interface Note {
   id: string
-  path: string
-  side: 'new' | 'old' // which line numbers from and to are
+  kind?: 'diff' | 'report' | 'message' // text selected in a diff (the default) or in a report, or a message from another task
+  sender?: string // a message: the task that sent it
+  senderName?: string // a message: the repository of the task that sent it
+  urgent?: boolean // the Queue tab turns red until it is started
+  path: string // the file, or the report's file
+  side: 'new' | 'old' // which line numbers from and to are (a report: the paragraph's index in both)
   from: number
   to: number
   code: string // the lines it is about
+  quote?: string // the text selected
   text: string
 }
 
@@ -410,4 +409,21 @@ export interface ContextPart {
   title: string
   where: string // how it reaches the session
   text: string
+}
+
+/** A message an agent wrote for another task of the family (Messages):
+ *  the chat shows it as a card; queuing it adds it to that task's Queue. */
+export interface Message {
+  file: string // its path
+  to: string // the repository, as the agent wrote it
+  toName: string // the repository's project name
+  toTask: string // the task it goes to; '' while create says it does not exist yet
+  create: boolean // queuing it creates that sister task first
+  project: string // the project of the sister task to create
+  step: number // the step of the work it is for: of the task it goes to, or of the one to create
+  steps: boolean // the work has (or will have) several steps: names carry their step
+  text: string
+  state: '' | 'queued' | 'dismissed'
+  queuedTo: string // the task whose Queue it went to
+  problem: string // why it cannot be queued
 }

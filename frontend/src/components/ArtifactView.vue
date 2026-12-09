@@ -44,6 +44,7 @@ watch(
   },
   { immediate: true },
 )
+defineExpose({ body })
 </script>
 
 <template>

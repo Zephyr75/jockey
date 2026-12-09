@@ -8,6 +8,7 @@ import ChangesView from './Changes.vue'
 import PRSummary from './PRSummary.vue'
 import ArtifactView from './ArtifactView.vue'
 import TodoList from './TodoList.vue'
+import QueueList from './QueueList.vue'
 import TaskPage from './TaskPage.vue'
 import { useCompact } from '../lib/compact'
 import { summary } from '../lib/markdown'
@@ -79,8 +80,13 @@ const parts = computed(() => (art.value?.exists ? summary(art.value.body).map((p
 const task = computed(() => jockey.selTask)
 const openTodos = computed(() => task.value?.todos.filter((x) => !x.done).length ?? 0)
 const hasChanges = computed(() => !!(step.value && changes.value?.files.length))
+// The Queue: comments and messages waiting for a step. A tab with something
+// urgent in it turns red until that is started (Queue) or done (TODOs).
+const queue = computed(() => task.value?.notes ?? [])
+const queueUrgent = computed(() => queue.value.some((n) => n.urgent))
+const todosUrgent = computed(() => !!task.value?.todos.some((x) => x.urgent && !x.done))
 const tab = computed(() =>
-  jockey.rightTab === 'todos' && task.value ? 'todos' : hasChanges.value && jockey.rightTab === 'changes' ? 'changes' : 'preview',
+  jockey.rightTab === 'queue' && task.value ? 'queue' : jockey.rightTab === 'todos' && task.value ? 'todos' : hasChanges.value && jockey.rightTab === 'changes' ? 'changes' : 'preview',
 )
 const diffTitle = computed(() => {
   if (!step.value) return 'No step open'
@@ -103,12 +109,20 @@ const compact = useCompact(bar, (el) => [...el.children] as HTMLElement[])
       <button class="tab" role="tab" :aria-selected="tab === 'changes'" :aria-disabled="!hasChanges" :class="{ on: tab === 'changes', off: !hasChanges }" :title="diffTitle" aria-label="Changes" @click="hasChanges && (jockey.rightTab = 'changes')">
         <span class="in"><Icon name="diff" /><span class="label">Changes</span></span>
       </button>
-      <button class="tab" role="tab" :aria-selected="tab === 'todos'" :aria-disabled="!task" :class="{ on: tab === 'todos', off: !task }" :title="openTodos ? `${openTodos} open` : 'Todos'" aria-label="TODOs" @click="task && (jockey.rightTab = 'todos')">
+      <button class="tab" role="tab" :aria-selected="tab === 'todos'" :aria-disabled="!task" :class="{ on: tab === 'todos', off: !task, urgent: todosUrgent }" :title="todosUrgent ? 'An urgent todo is open' : openTodos ? `${openTodos} open` : 'Todos'" aria-label="TODOs" @click="task && (jockey.rightTab = 'todos')">
         <span class="in"><Icon name="todo" /><span class="label">TODOs</span></span>
+      </button>
+      <button class="tab" role="tab" :aria-selected="tab === 'queue'" :aria-disabled="!task" :class="{ on: tab === 'queue', off: !task, urgent: queueUrgent }" :title="queueUrgent ? 'Something urgent waits to be started' : queue.length ? `${queue.length} waiting for a step` : 'Nothing queued'" aria-label="Queue" @click="task && (jockey.rightTab = 'queue')">
+        <span class="in"><Icon name="inbox" /><span class="label">Queue</span></span>
       </button>
     </div>
     <div class="content">
-      <template v-if="tab === 'todos' && task">
+      <template v-if="tab === 'queue' && task">
+        <PaneHead :title="queue.length ? `${queue.length} queued` : 'Queue'" :meta="'comments and messages'" tip="Waiting for a step: start one on an item, or mark it urgent" />
+        <p v-if="!queue.length" class="empty">Comments you write in the diff or the report, and messages from the sister tasks, wait here until you start a step on them.</p>
+        <QueueList v-else :notes="queue" />
+      </template>
+      <template v-else-if="tab === 'todos' && task">
         <PaneHead :title="`${openTodos} open`" :meta="`${task.todos.length - openTodos} done`" tip="The task's todos">
           <button v-if="task.todos.length > openTodos" :title="jockey.hideDone ? 'Show done' : 'Hide done'" @click="jockey.hideDone = !jockey.hideDone">{{ jockey.hideDone ? 'Show done' : 'Hide done' }}</button>
         </PaneHead>
@@ -172,6 +186,11 @@ const compact = useCompact(bar, (el) => [...el.children] as HTMLElement[])
     font-size: var(--fs-12-5);
     cursor: default;
   }
+  /* something urgent in it: red until it is started */
+  .tab.urgent,
+  .tab.urgent.on {
+    color: var(--urgent);
+  }
   .tab:last-child {
     border-right: 0; /* the panel's own line is next to it */
   }
@@ -202,14 +221,6 @@ const compact = useCompact(bar, (el) => [...el.children] as HTMLElement[])
   .compact .label {
     max-width: 0;
     margin-left: 0;
-  }
-  .count {
-    margin-left: 6px;
-    color: var(--faint);
-    font-weight: 400;
-  }
-  .on .count {
-    color: var(--muted);
   }
   /* a summary part's label, like the PR view's section names */
   .plabel {

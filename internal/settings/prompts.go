@@ -33,12 +33,13 @@ const (
 	PromptWriting   = "writing"
 	PromptCode      = "code"
 	PromptDiagrams  = "diagrams"
-	PromptSisters   = "sisters"
+	PromptSisters   = "sisters" // messages to the other tasks of the family, and asking for another repository
 	PromptComments  = "comments"
 	PromptRebase    = "rebase"
 	PromptFixChecks = "fixChecks"
 	PromptFeedback  = "fixFeedback"
 	PromptNotes     = "diffNotes"
+	PromptExplain   = "explain"
 	PromptTodo      = "todo"
 	// Internal skills: Claude Code skills Jockey ships in its plugin.
 	PromptRegression = "regressionTests"

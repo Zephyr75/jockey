@@ -29,6 +29,8 @@ type Task struct {
 	Branch          string    `json:"-"`         // "" for tasks made before branches were named: agent/<slug>
 	IssueRepo       string    `json:"issueRepo"` // the repository holding Issue, when not the project's (a common issues repository, or a sister task's)
 	Sister          bool      `json:"sister"`    // created as a sister task: another task closes the issue
+	Inactive        bool      `json:"inactive"`  // a sister task set aside once done: greyed in Tasks until its family is archived
+	Starred         bool      `json:"starred"`   // highlighted by the user in Tasks, until archived
 	CreatedAt       time.Time `json:"createdAt"`
 	Archived        bool      `json:"archived"`
 	ArchivedAt      time.Time `json:"archivedAt"`
@@ -85,6 +87,7 @@ type Step struct {
 	SHA       string    `json:"sha"`
 	Verdict   string    `json:"verdict"`
 	Skipped   bool      `json:"skipped,omitempty"` // ended by the user's check or cross button
+	Starred   bool      `json:"starred,omitempty"` // highlighted by the user in the Steps panel
 	Model     string    `json:"model"`
 	ModelSet  string    `json:"modelSet,omitempty"`  // the model the user picked in the chat view; empty: the agent's
 	EffortSet string    `json:"effortSet,omitempty"` // likewise its effort
@@ -122,6 +125,8 @@ type taskJSON struct {
 	Issue           string    `json:"issue,omitempty"`
 	IssueRepo       string    `json:"issueRepo,omitempty"`
 	Sister          bool      `json:"sister,omitempty"`
+	Inactive        bool      `json:"inactive,omitempty"`
+	Starred         bool      `json:"starred,omitempty"`
 	Title           string    `json:"title"`
 	Name            string    `json:"name,omitempty"`
 	Description     string    `json:"description,omitempty"`
@@ -138,13 +143,13 @@ type taskJSON struct {
 }
 
 func (j taskJSON) task() Task {
-	return Task{ID: j.ID, Project: j.Project, Slug: j.Slug, Issue: j.Issue, IssueRepo: j.IssueRepo, Sister: j.Sister, Title: j.Title, Name: j.Name,
+	return Task{ID: j.ID, Project: j.Project, Slug: j.Slug, Issue: j.Issue, IssueRepo: j.IssueRepo, Sister: j.Sister, Inactive: j.Inactive, Starred: j.Starred, Title: j.Title, Name: j.Name,
 		Description: j.Description, Branch: j.Branch, CreatedAt: j.CreatedAt, Archived: j.Archived, ArchivedAt: j.ArchivedAt,
 		PRNumber: j.PRNumber, PRURL: j.PRURL, PRState: j.PRState, MergeSHA: j.MergeSHA, Release: j.Release, WorktreeRemoved: j.WorktreeRemoved}
 }
 
 func toJSON(t Task) taskJSON {
-	return taskJSON{ID: t.ID, Project: t.Project, Slug: t.Slug, Issue: t.Issue, IssueRepo: t.IssueRepo, Sister: t.Sister, Title: t.Title, Name: t.Name,
+	return taskJSON{ID: t.ID, Project: t.Project, Slug: t.Slug, Issue: t.Issue, IssueRepo: t.IssueRepo, Sister: t.Sister, Inactive: t.Inactive, Starred: t.Starred, Title: t.Title, Name: t.Name,
 		Description: t.Description, Branch: t.Branch, CreatedAt: t.CreatedAt, Archived: t.Archived, ArchivedAt: t.ArchivedAt,
 		PRNumber: t.PRNumber, PRURL: t.PRURL, PRState: t.PRState, MergeSHA: t.MergeSHA, Release: t.Release, WorktreeRemoved: t.WorktreeRemoved}
 }
@@ -300,7 +305,7 @@ func (d *DB) SaveStep(s Step) error {
 			x := &r.Steps[i]
 			x.State, x.Guidance, x.SessionID, x.SHA, x.Verdict, x.Model = s.State, s.Guidance, s.SessionID, s.SHA, s.Verdict, s.Model
 			x.Completed, x.StartedAt, x.EndedAt, x.Skipped = s.Completed, s.StartedAt, s.EndedAt, s.Skipped
-			x.ModelSet, x.EffortSet = s.ModelSet, s.EffortSet
+			x.ModelSet, x.EffortSet, x.Starred = s.ModelSet, s.EffortSet, s.Starred
 			return d.save(r)
 		}
 	}

@@ -53,15 +53,13 @@ type Ghost struct {
 
 // Next is the next-step box for a task.
 type Next struct {
-	Options  []Option `json:"options"`
-	Text     string   `json:"text"`
-	Warning  string   `json:"warning"`  // e.g. the plan lists options: pick one in the guidance
+	Options []Option `json:"options"`
+	Text    string   `json:"text"`
+	Warning string   `json:"warning"` // e.g. the plan lists options: pick one in the guidance
 	// Elsewhere: the repositories outside the worktree where agents left
 	// uncommitted edits (only the worktree's branch is pushed).
 	Elsewhere []string `json:"elsewhere"`
-	// Sisters: repositories the plan also needs, with no sister task yet.
-	Sisters []SisterOffer `json:"sisters"`
-	Ghost   *Ghost        `json:"ghost"`
+	Ghost     *Ghost   `json:"ghost"`
 }
 
 // TaskView is a task with its steps and derived state.
@@ -241,23 +239,18 @@ func (a *App) viewOf(t store.Task, light bool) (TaskView, error) {
 	if !light {
 		v.Next.Warning = a.optionsWarning(t, v.Steps, v.Next)
 	}
-	v.Next.Sisters = []SisterOffer{}
-	if len(agents) > 0 && !light {
-		v.Next.Sisters = a.sisterOffers(t, v.Steps, agents)
-	}
 	v.Sisters = []SisterRef{}
-	if sis := a.sisters(t.ID); len(sis) > 0 || len(v.Next.Sisters) > 0 {
+	if sis := a.sisters(t.ID); len(sis) > 0 {
 		parts, plans, sig := map[string]string{}, map[string]string(nil), ""
 		if !light {
 			parts, plans, sig = a.parts(t, sis)
 		}
 		group := append([]store.Task{t}, sis...)
-		missing := slices.ContainsFunc(v.Next.Sisters, func(o SisterOffer) bool { return !sameRepo(o) && parts[strings.ToLower(o.Repo)] == "" }) ||
-			slices.ContainsFunc(group, func(x store.Task) bool {
-				return a.sisterInfo(x.ID).Part == "" && partOf(parts, a.projectOf(x), "") == ""
-			})
+		missing := slices.ContainsFunc(group, func(x store.Task) bool {
+			return a.sisterInfo(x.ID).Part == "" && partOf(parts, a.projectOf(x), "") == ""
+		})
 		if missing && !light { // plans written before "Parts overview"
-			for repo, line := range a.summarised(group, v.Next.Sisters, plans, sig) {
+			for repo, line := range a.summarised(group, plans, sig) {
 				if parts[repo] == "" {
 					parts[repo] = line
 				}
@@ -266,6 +259,9 @@ func (a *App) viewOf(t store.Task, light bool) (TaskView, error) {
 		partIn := func(x store.Task) string { // a follow-up in the repository of another task says its own
 			if part := a.sisterInfo(x.ID).Part; part != "" {
 				return part
+			}
+			if slices.ContainsFunc(group, func(y store.Task) bool { return y.ID != x.ID && y.Project == x.Project }) {
+				return x.Label() // the repository's overview line is not this task's alone
 			}
 			return partOf(parts, a.projectOf(x), x.Title)
 		}
@@ -277,11 +273,6 @@ func (a *App) viewOf(t store.Task, light bool) (TaskView, error) {
 			v.Sisters = append(v.Sisters, SisterRef{ID: x.ID, Project: a.projectOf(x).Name, Part: partIn(x), Step: a.stepOf(x)})
 		}
 		slices.SortStableFunc(v.Sisters, func(x, y SisterRef) int { return x.Step - y.Step })
-		for i, o := range v.Next.Sisters {
-			if v.Next.Sisters[i].Part = parts[strings.ToLower(o.Repo)]; sameRepo(o) || v.Next.Sisters[i].Part == "" {
-				v.Next.Sisters[i].Part = offerTitle(o.Scope)
-			}
-		}
 	}
 	v.Next.Elsewhere = []string{}
 	if len(v.Next.Options) > 0 && !light {
@@ -393,16 +384,15 @@ func statusOf(t store.Task, steps []StepView) Status {
 			return st("running", "Running", s)
 		}
 	}
+	// The last step, also once the PR ended: its badge says merged or closed.
 	last := steps[len(steps)-1]
 	switch {
-	case t.PRState == "merged" || t.PRState == "closed":
-		return Status{"done", "PR " + t.PRState, t.PRState} // the PR ended: the task waits for the user to archive it
 	case last.State == store.Idle:
 		return st("waiting", "Waiting", last)
 	case last.State == store.Failed || last.Unsuccessful():
 		return st("failed", "Failure", last)
 	}
-	if last.External || untouchedSinceCopilot(steps) {
+	if last.External || untouchedSinceCopilot(steps) || t.PRState == "merged" || t.PRState == "closed" {
 		return st("done", "Success", last)
 	}
 	return st("waiting", "Next", last)

@@ -406,17 +406,83 @@ func (a *App) stopTaskSessions(taskID string) {
 	}
 }
 
-// ArchiveTask moves a task to the Archive by hand.
+// ArchiveTask moves a task to the Archive by hand: the task that started the
+// work (the big sister) takes its sister tasks along.
 func (a *App) ArchiveTask(id string) error {
-	a.stopTaskSessions(id)
+	t, err := a.db.Task(id)
+	if err != nil {
+		return err
+	}
+	ids := []string{id}
+	if !t.Sister {
+		for _, x := range a.sisters(id) {
+			if !x.Archived {
+				ids = append(ids, x.ID)
+			}
+		}
+	}
+	at := time.Now()
+	for _, x := range ids {
+		a.stopTaskSessions(x)
+		if err := a.updateTask(x, func(t *store.Task) error {
+			t.Archived, t.ArchivedAt, t.Starred = true, at, false
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SetInactive sets a sister task aside once done (greyed in Tasks), or back.
+func (a *App) SetInactive(id string, inactive bool) error {
 	return a.updateTask(id, func(t *store.Task) error {
-		t.Archived, t.ArchivedAt = true, time.Now()
+		t.Inactive = inactive
 		return nil
 	})
 }
 
-// RestoreTask moves an archived task back to Tasks.
+// StarTask highlights a task in Tasks, or no longer.
+func (a *App) StarTask(id string, on bool) error {
+	return a.updateTask(id, func(t *store.Task) error {
+		t.Starred = on
+		return nil
+	})
+}
+
+// StarStep highlights a step in the Steps panel, or no longer.
+func (a *App) StarStep(stepID string, on bool) error {
+	s, err := a.db.Step(stepID)
+	if err != nil {
+		return err
+	}
+	if _, changed := a.updateStep(stepID, func(s *store.Step) bool {
+		if s.Starred == on {
+			return false
+		}
+		s.Starred = on
+		return true
+	}); changed {
+		a.emitTask(s.TaskID)
+	}
+	return nil
+}
+
+// RestoreTask moves an archived task back to Tasks, with the sister tasks
+// archived along with it.
 func (a *App) RestoreTask(id string) error {
+	if err := a.restoreTask(id); err != nil {
+		return err
+	}
+	for _, x := range a.sisters(id) {
+		if x.Archived && !x.WorktreeRemoved {
+			_ = a.restoreTask(x.ID) // one that cannot come back stays in the Archive
+		}
+	}
+	return nil
+}
+
+func (a *App) restoreTask(id string) error {
 	return a.updateTask(id, func(t *store.Task) error {
 		if _, ok := a.settings.Project(t.Project); !ok {
 			return fmt.Errorf("add the project %s back in Settings > Projects first", t.Project)
@@ -448,8 +514,7 @@ func (a *App) removeWorktree(id string) ([]string, error) {
 	p := a.projectOf(t)
 	var lines []string
 	g := gitops.Git{Log: func(l string) { lines = append(lines, l) }}
-	err = g.RemoveWorktree(a.ctx, p.Path, worktreePath(p, t), branchName(t))
-	if err != nil {
+	if err := g.RemoveWorktree(a.ctx, p.Path, worktreePath(p, t), branchName(t)); err != nil {
 		return lines, err
 	}
 	return lines, a.updateTask(id, func(t *store.Task) error {

@@ -81,11 +81,11 @@ export function toolView(call: ChatItem, worktree: string, runDir: string): Tool
       return v('search', 'Read ' + rel(str(input.file_path)))
     case 'Edit':
     case 'MultiEdit':
-      return v('pencil', 'Edit ' + rel(str(input.file_path)), 'diff')
+      return v('edit-file', 'Edit ' + rel(str(input.file_path)), 'diff')
     case 'NotebookEdit':
-      return v('pencil', 'Edit ' + rel(str(input.notebook_path)), 'diff')
+      return v('edit-file', 'Edit ' + rel(str(input.notebook_path)), 'diff')
     case 'Write':
-      return v('pencil', 'Write ' + rel(str(input.file_path)), 'diff')
+      return v('edit-file', 'Write ' + rel(str(input.file_path)), 'diff')
     case 'Bash':
       return v('run', str(input.command), 'command')
     case 'Grep':

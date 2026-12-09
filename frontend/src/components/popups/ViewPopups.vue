@@ -5,6 +5,8 @@ import { computed } from 'vue'
 import { jockey } from '../../lib/state'
 import ArtifactPopup from './ArtifactPopup.vue'
 import DiffPopup from './DiffPopup.vue'
+import ReviewTray from '../review/ReviewTray.vue'
+import SelectionBar from '../review/SelectionBar.vue'
 const size = computed(() => (jockey.artifactOf && jockey.diffOf ? 'pop-half' : 'pop-big'))
 </script>
 
@@ -14,6 +16,8 @@ const size = computed(() => (jockey.artifactOf && jockey.diffOf ? 'pop-half' : '
     <ArtifactPopup v-if="jockey.artifactOf" :class="size" />
     <DiffPopup v-if="jockey.diffOf" :class="size" />
   </div>
+  <SelectionBar />
+  <ReviewTray />
 </template>
 
 <style scoped>

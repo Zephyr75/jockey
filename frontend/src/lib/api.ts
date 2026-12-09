@@ -2,7 +2,7 @@
 // at window.runtime. In a plain browser (npm run dev) a mock built from the
 // UI preview's fixtures stands in, so the UI can be worked on without Go.
 
-import type { FileDiff, Issue, SystemMemory, Agent, Artifact, Bootstrap, Changes, Chat, Check, Context, Proc, Project, Settings, Step, Task, Appearance, Note, ContextPart, Todo, TaskIssue, Worktree, Branch } from './types'
+import type { FileDiff, Issue, SystemMemory, Agent, Artifact, Bootstrap, Changes, Chat, Check, Context, Proc, Project, Settings, Step, Task, Appearance, Note, ContextPart, Todo, TaskIssue, Worktree, Branch, Message } from './types'
 
 export interface Api {
   Bootstrap(): Promise<Bootstrap>
@@ -14,7 +14,9 @@ export interface Api {
   OpenIssues(project: string): Promise<Issue[]>
   IssuePreview(project: string, issue: string): Promise<Artifact>
   GetTaskIssue(task: string): Promise<TaskIssue>
-  CreateSister(task: string, key: string): Promise<Task>
+  Message(task: string, file: string): Promise<Message>
+  SendMessage(task: string, file: string, text: string, urgent: boolean): Promise<string>
+  DismissMessage(task: string, file: string, dismiss: boolean): Promise<void>
   CreateTask(project: string, issue: string, description: string, branch: string, runPlan: boolean, files: string[]): Promise<Task>
   StartStep(task: string, agent: string, guidance: string, n: number): Promise<Step>
   AllowOnce(step: string): Promise<void>
@@ -25,6 +27,9 @@ export interface Api {
   SetBranchPrefix(prefix: string): Promise<void>
   RerunStep(step: string): Promise<void>
   ArchiveTask(task: string): Promise<void>
+  SetInactive(task: string, inactive: boolean): Promise<void>
+  StarTask(task: string, on: boolean): Promise<void>
+  StarStep(step: string, on: boolean): Promise<void>
   RestoreTask(task: string): Promise<void>
   DeleteTask(task: string): Promise<string[]>
   OpenInZed(task: string, step: string): Promise<string[]>

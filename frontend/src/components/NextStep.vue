@@ -13,7 +13,7 @@ const show = computed(() => {
   const task = t.value
   const n = nx.value
   if (!task || !n) return false
-  return task.archived || task.projectGone || runnable.value || !!n.sisters.length || running.value
+  return task.archived || task.projectGone || runnable.value || running.value
 })
 
 async function restore() {
@@ -32,21 +32,14 @@ async function deleteTask() {
   jockey.confirmDelete = ''
   await jockey.attempt('Could not delete the task', () => api.DeleteTask(task.id))
 }
-// One click per repository the plan also needs: its sister task, or first its project.
-async function createSister(key: string) {
-  const task = t.value
-  if (!task) return
-  await jockey.attempt('Could not create the sister task', () => api.CreateSister(task.id, key))
-}
-const addProject = () => jockey.attempt('Could not add the project', () => api.AddProject())
 
 // The next step to run: the first offered unless one is picked in the chip.
 const optKey = (o: { agent: string; n: number }) => o.agent + o.n
 const sel = computed(() => nx.value?.options.find((o) => optKey(o) === jockey.nextPick) ?? nx.value?.options[0])
 const stepItems = computed(() => (nx.value?.options ?? []).map((o) => ({ value: optKey(o), label: o.label })))
 
-// Two small menus above the toolbar: the step to run, and the plan's suggestions.
-const menu = ref<'' | 'step' | 'sis'>('')
+// A small menu above the toolbar: the step to run.
+const menu = ref<'' | 'step'>('')
 const root = ref<HTMLElement>()
 const outside = (e: PointerEvent) => root.value && !root.value.contains(e.target as Node) && (menu.value = '')
 watch(menu, (m) => (m ? window.addEventListener('pointerdown', outside, true) : window.removeEventListener('pointerdown', outside, true)))
@@ -60,10 +53,6 @@ function onEscape(e: KeyboardEvent) {
 function pickStep(v: string) {
   jockey.nextPick = v
   menu.value = ''
-}
-function sister(o: { key: string; project?: string }) {
-  menu.value = ''
-  return o.project ? createSister(o.key) : addProject()
 }
 </script>
 
@@ -100,18 +89,6 @@ function sister(o: { key: string; project?: string }) {
           </button>
           <span v-if="menu === 'step'" class="menu popup" role="menu">
             <button v-for="it in stepItems" :key="it.value" type="button" class="item" :class="{ cur: it.value === optKey(sel) }" role="menuitem" @click="pickStep(it.value)">{{ it.label }}</button>
-          </span>
-        </span>
-        <span v-if="nx.sisters.length" class="dd">
-          <button type="button" class="chip sug" :class="{ on: menu === 'sis' }" aria-haspopup="menu" :aria-expanded="menu === 'sis'" aria-label="Suggestions from the plan" title="The plan also needs other repositories" @click="menu = menu === 'sis' ? '' : 'sis'">
-            <Icon name="sisters" :size="13" /><span class="label">{{ nx.sisters.length }} suggestion{{ nx.sisters.length > 1 ? 's' : '' }}</span><Icon name="chevron" :size="12" />
-          </button>
-          <span v-if="menu === 'sis'" class="menu popup sis" role="menu">
-            <span class="group">The plan also needs</span>
-            <button v-for="o in nx.sisters" :key="o.key" type="button" class="item two" role="menuitem" :title="o.project ? `Create a sister task in ${o.repo}` : `Add ${o.repo} to Jockey first`" @click="sister(o)">
-              <Icon name="plus" :size="12" />
-              <span class="txt"><b>{{ o.repo }}</b><small>{{ t?.step || o.step > 1 ? `Step ${o.step} · ` : '' }}{{ o.part || o.scope }}</small><small class="act">{{ o.project ? 'Create a sister task' : 'Add it as a project' }}</small></span>
-            </button>
           </span>
         </span>
         <span class="grow"></span>
@@ -249,9 +226,6 @@ textarea.need::placeholder {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chip.sug :deep(svg:first-child) {
-  color: var(--waiting-dot);
-}
 .run {
   flex: none;
   height: 28px;
@@ -299,46 +273,12 @@ textarea.need::placeholder {
 .item.cur {
   background: var(--sel);
 }
-.menu.sis {
-  width: 300px;
-  max-width: calc(100vw - 24px);
-}
 .group {
   padding: 4px 10px 2px;
   font-size: var(--fs-10-5);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--faint);
-}
-.item.two {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  white-space: normal;
-  padding: 8px 10px;
-}
-.item.two :deep(svg) {
-  flex: none;
-  margin-top: 3px;
-  color: var(--muted);
-}
-.item.two .txt {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.item.two b {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.item.two small.act {
-  color: var(--accent);
-}
-.item.two small {
-  font-size: var(--fs-11-5);
-  line-height: 1.4;
-  color: var(--muted);
 }
 /* archived tasks */
 .opts {
