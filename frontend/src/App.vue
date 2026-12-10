@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { defineAsyncComponent, watchEffect } from 'vue'
+import { defineAsyncComponent, watch, watchEffect } from 'vue'
+import { api } from './lib/api'
 import { jockey } from './lib/state'
 import TitleBar from './components/TitleBar.vue'
 import StatusBar from './components/StatusBar.vue'
@@ -28,6 +29,14 @@ watchEffect(() => {
   root.setProperty('--mono', `'${ap.termFont}', 'Geist Mono', ui-monospace, monospace`)
   root.setProperty('--ui-size', `${ap.uiFontSize}px`)
 })
+// A task just selected reads its Rollout report again, in case its todos changed.
+watch(
+  () => jockey.sel,
+  (id) => {
+    if (id) api.ReloadRollout(id).catch(() => {})
+  },
+  { immediate: true },
+)
 </script>
 
 <template>

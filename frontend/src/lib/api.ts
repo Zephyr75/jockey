@@ -70,6 +70,7 @@ export interface Api {
   SetPrompt(id: string, text: string): Promise<void>
   SetNotes(task: string, notes: Note[]): Promise<void>
   SetTodos(task: string, todos: Todo[]): Promise<void>
+  ReloadRollout(task: string): Promise<void>
   AgentContext(a: Agent, project: string): Promise<ContextPart[]>
   SaveProject(p: Project): Promise<void>
   RemoveProject(id: string): Promise<void>

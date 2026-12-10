@@ -70,7 +70,7 @@ make test    # Go tests, with a fake claude, and the UI's
 - **Edits outside the worktree** by mistake are spotted: Next step warns before any step that commits.
 - **Skip a step:** its ✓ and ✕ buttons in the Steps panel end it at once as succeeded or failed (Jockey doesn't commit for it), and the task moves on from there.
 - **Quitting Jockey** keeps working steps alive: the next Jockey reattaches them, and catches up on what they did while it was closed.
-- **Todos:** each task has its own todo list (the **Todos** tab under the steps), and **Others** holds what belongs to no task. A todo's ▶ starts Implement on its task, with the todo as guidance (Settings → Context → Prompts → Todo). The Rollout agent's todos start with their number ("1 · Deploy…"). A family of sister tasks shares one list, the big sister's. The list icon in the top bar (or Alt+T) opens every list in a pop-up, with the todos of archived tasks under **Archived**.
+- **Todos:** each task has its own todo list (the **Todos** tab under the steps), and **Others** holds what belongs to no task. A todo's ▶ starts Implement on its task, with the todo as guidance (Settings → Context → Prompts → Todo). The Rollout agent's todos start with their number ("1 · Deploy…"), and are read again from its latest report whenever you select the task, if they changed there (edited by hand or by its session after the step ended; a Rollout todo you deleted stays deleted until then). A family of sister tasks shares one list, the big sister's. The list icon in the top bar (or Alt+T) opens every list in a pop-up, with the todos of archived tasks under **Archived**.
 - **Shortcuts:** Alt+E and Alt+A hide the side panels, Alt+T opens the todos, Esc closes pop-ups.
 
 ## 🗺️ Where things are

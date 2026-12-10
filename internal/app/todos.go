@@ -2,6 +2,7 @@ package app
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -224,8 +225,10 @@ func mergeRollout(old, fresh []Todo) []Todo {
 	return out
 }
 
-// importRollout reads the todos of a finished Rollout step into the family's list.
-func (a *App) importRollout(t store.Task, s store.Step) {
+// importRollout reads the todos of a finished Rollout step into the family's
+// list. Unless always, only when they changed since they were last read: a
+// Rollout todo you deleted stays deleted until the report changes.
+func (a *App) importRollout(t store.Task, s store.Step, always bool) {
 	art, _ := a.artifactFor(s)
 	if !art.Exists {
 		return
@@ -234,5 +237,43 @@ func (a *App) importRollout(t store.Task, s store.Step) {
 	if len(fresh) == 0 {
 		return
 	}
-	_ = a.saveFamilyTodos(t.ID, func(old []Todo) []Todo { return mergeRollout(old, fresh) })
+	owner, _ := a.todoOwner(t.ID)
+	key, sum := "rollout:"+owner, rolloutSum(fresh)
+	if last, _ := a.db.Get(key); !always && last == sum {
+		return
+	}
+	if a.saveFamilyTodos(t.ID, func(old []Todo) []Todo { return mergeRollout(old, fresh) }) == nil {
+		_ = a.db.Set(key, sum)
+	}
+}
+
+// rolloutSum fingerprints the todos of a Rollout report: their numbers and texts.
+func rolloutSum(ts []Todo) string {
+	h := sha256.New()
+	for _, x := range ts {
+		h.Write([]byte(x.Num + "\t" + x.Text + "\n"))
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// ReloadRollout reads the family's latest Rollout report into its todo list
+// again, when its todos changed since they were last read (edited by hand, or
+// by its session after the step ended). The UI calls it on selecting a task.
+func (a *App) ReloadRollout(taskID string) {
+	_, group := a.todoOwner(taskID)
+	var last store.Step
+	for _, x := range group {
+		steps, _ := a.db.Steps(x.ID)
+		for _, s := range steps {
+			if s.Agent == rolloutID && s.Succeeded() && (last.ID == "" || s.EndedAt.After(last.EndedAt)) {
+				last = s
+			}
+		}
+	}
+	if last.ID == "" {
+		return
+	}
+	if t, err := a.db.Task(last.TaskID); err == nil {
+		a.importRollout(t, last, false)
+	}
 }

@@ -77,10 +77,35 @@ func TestRolloutStepImportsTodos(t *testing.T) {
 	s := store.Step{ID: store.StepID(tv.ID, "rollout-1"), TaskID: tv.ID, Key: "rollout-1", Agent: rolloutID, N: 1, Seq: 1, State: store.Done}
 	_ = a.db.SaveStep(s)
 	_ = a.SetTodos(tv.ID, []Todo{{ID: "u", Text: "mine"}})
-	a.importRollout(a.mustTask(t, tv.ID), s)
+	a.importRollout(a.mustTask(t, tv.ID), s, true)
 	ts := a.todosOf(tv.ID)
 	if len(ts) != 3 || ts[0].Text != "Deploy infra" || !ts[0].Auto || ts[2].Text != "mine" || ts[2].Auto {
 		t.Fatalf("%+v", ts)
+	}
+}
+
+// Selecting a task reads its Rollout report again when its todos changed, and
+// only then: a Rollout todo you deleted stays deleted while the report is the same.
+func TestReloadRolloutOnlyWhenChanged(t *testing.T) {
+	a, _ := newTestApp(t)
+	tv, _ := a.CreateTask("core", "", "roll out", "", false, nil)
+	os.MkdirAll(tv.RunDir, 0o755)
+	report := filepath.Join(tv.RunDir, "ROLLOUT.md")
+	os.WriteFile(report, []byte("---\nstatus: done\n---\n## Todos\n\n- [ ] Deploy infra\n- [ ] Then merge core\n"), 0o644)
+	s := store.Step{ID: store.StepID(tv.ID, "rollout-1"), TaskID: tv.ID, Key: "rollout-1", Agent: rolloutID, N: 1, Seq: 1, State: store.Done}
+	_ = a.db.SaveStep(s)
+	a.importRollout(a.mustTask(t, tv.ID), s, true)
+
+	_ = a.SetTodos(tv.ID, a.todosOf(tv.ID)[1:]) // you delete "Deploy infra"
+	a.ReloadRollout(tv.ID)
+	if ts := a.todosOf(tv.ID); len(ts) != 1 || ts[0].Text != "Then merge core" {
+		t.Fatalf("same report, deleted todo came back: %+v", ts)
+	}
+
+	os.WriteFile(report, []byte("---\nstatus: done\n---\n## Todos\n\n- [ ] Deploy infra\n- [ ] Then merge core\n- [ ] Check the dashboards\n"), 0o644)
+	a.ReloadRollout(tv.ID)
+	if ts := a.todosOf(tv.ID); len(ts) != 3 || ts[2].Text != "Check the dashboards" || ts[2].Num != "3" {
+		t.Fatalf("edited report not read again: %+v", ts)
 	}
 }
 

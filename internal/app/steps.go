@@ -805,7 +805,7 @@ func (a *App) afterDone(s store.Step) {
 	// Agents commit, push and open the PR themselves: jockey only notices.
 	a.recordCommit(t, s)
 	if s.Agent == rolloutID {
-		a.importRollout(t, s) // its todos join the family's list
+		a.importRollout(t, s, true) // its todos join the family's list
 	}
 	if t = a.findPR(t); t.PRNumber > 0 {
 		go a.pollPRs()

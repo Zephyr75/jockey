@@ -701,6 +701,7 @@ export const api: Api = {
   SaveAgents: (a) => { settings.agents = a; agents.splice(0, agents.length, ...a); emit('settings:changed', settings); T.forEach(changed); return ok(undefined) },
   SetNotes: (id, notes) => { const t = find(id); t.notes = notes; changed(t); return ok(undefined) },
   SetTodos: (id, todos) => { if (!id) { others = todos; emit('todos:changed', others); return ok(undefined) } const t = find(id); for (const x of [t, ...T.filter((y) => y.sisterOf?.includes(t.id) || t.sisterOf?.includes(y.id))]) { x.todos = todos; changed(x) } return ok(undefined) },
+  ReloadRollout: () => ok(undefined),
   SetPrompt: (id, text) => { const p = settings.prompts.find((x) => x.id === id); if (p) p.text = text || p.default; emit('settings:changed', settings); return ok(undefined) },
   AgentContext: (a) => ok([
     { title: 'System prompt', where: "Appended to Claude Code's own system prompt", text: '# Jockey step\n- task: core:1234 (Example task), project core\n\n# Writing\n- Mark each claim you have not verified.' },
