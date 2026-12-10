@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, watch, watchEffect } from 'vue'
-import { api } from './lib/api'
+import { api, isDesktop } from './lib/api'
 import { jockey } from './lib/state'
 import TitleBar from './components/TitleBar.vue'
 import StatusBar from './components/StatusBar.vue'
@@ -37,6 +37,16 @@ watch(
   },
   { immediate: true },
 )
+// Web links (in a report, the chat, an issue) open in the browser: the desktop
+// window ignores target="_blank", it opens no new windows itself.
+if (isDesktop)
+  document.addEventListener('click', (e) => {
+    const a = (e.target as Element).closest?.('a[href]')
+    const href = a?.getAttribute('href') ?? ''
+    if (e.defaultPrevented || !/^https?:\/\//i.test(href)) return
+    e.preventDefault()
+    void jockey.attempt('Could not open the link', () => api.OpenURL(href))
+  })
 </script>
 
 <template>

@@ -965,11 +965,12 @@ func (a *App) checksOf(taskID string) []github.Check {
 	return a.checks[taskID]
 }
 
-// OpenURL opens a GitHub link (a PR, a CI run) in the browser.
+// OpenURL opens a web link in the browser: a PR, a CI run, or a link clicked
+// in a report, the chat or an issue (the window opens no new windows itself).
 func (a *App) OpenURL(link string) error {
 	u, err := url.Parse(link)
-	if err != nil || u.Scheme != "https" || u.Host != "github.com" {
-		return fmt.Errorf("not a GitHub link: %q", link)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return fmt.Errorf("not a web link: %q", link)
 	}
 	return openWith(link)
 }
