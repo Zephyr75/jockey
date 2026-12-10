@@ -2,6 +2,7 @@
 // The little toolbar under text just selected in a diff or a report: Explain
 // or Comment. Nothing opens until one is chosen. It goes with a click
 // elsewhere, Esc, or a new selection, and follows the text when it scrolls.
+// While it shows, ⌘C copies the text selected.
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { selectionRect } from '../../lib/marks'
 import { jockey } from '../../lib/state'
@@ -34,21 +35,35 @@ watch(
 const away = (e: MouseEvent) => {
   if (jockey.selection && !bar.value?.contains(e.target as Node)) jockey.selection = null
 }
-const esc = (e: KeyboardEvent) => {
-  if (e.key === 'Escape' && jockey.selection) {
+// Esc drops the selection; ⌘C (Ctrl+C) copies its text, as it would the browser's.
+const onKey = (e: KeyboardEvent) => {
+  if (!jockey.selection) return
+  if (e.key === 'Escape') {
     e.stopPropagation()
     jockey.selection = null
+  } else if (e.key.toLowerCase() === 'c' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+    e.preventDefault()
+    e.stopPropagation()
+    void jockey.copy(jockey.selectionText)
   }
+}
+// The Edit menu's Copy (or ⌘C, when the menu takes it) copies it too.
+const onCopy = (e: ClipboardEvent) => {
+  if (!jockey.selection || !e.clipboardData || !window.getSelection()?.isCollapsed) return
+  e.clipboardData.setData('text/plain', jockey.selectionText)
+  e.preventDefault()
 }
 onMounted(() => {
   window.addEventListener('mousedown', away, true)
-  window.addEventListener('keydown', esc, true)
+  window.addEventListener('keydown', onKey, true)
+  document.addEventListener('copy', onCopy)
   window.addEventListener('scroll', place, true)
   window.addEventListener('resize', place)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('mousedown', away, true)
-  window.removeEventListener('keydown', esc, true)
+  window.removeEventListener('keydown', onKey, true)
+  document.removeEventListener('copy', onCopy)
   window.removeEventListener('scroll', place, true)
   window.removeEventListener('resize', place)
 })

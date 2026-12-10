@@ -35,7 +35,6 @@ function onUp(e: MouseEvent) {
   if (!p) return
   const from = Number(p.blocks[0].dataset.b)
   const to = Number(p.blocks[p.blocks.length - 1].dataset.b)
-  window.getSelection()?.removeAllRanges()
   jockey.select({ kind: 'report', path: props.path, side: 'new', from, to, code: p.text, quote: p.text })
 }
 

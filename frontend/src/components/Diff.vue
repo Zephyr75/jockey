@@ -219,7 +219,6 @@ function onUp(e: MouseEvent) {
   const side: 'new' | 'old' = rs.some((r) => r.new !== null) ? 'new' : 'old'
   const nums = rs.map((r) => (side === 'new' ? r.new : r.old)).filter((x): x is number => x !== null)
   const code = rs.map((r) => (r.kind === 'add' ? '+' : r.kind === 'del' ? '-' : ' ') + r.text).join('\n')
-  window.getSelection()?.removeAllRanges()
   jockey.select({ kind: 'diff', path: props.notePath ?? props.path ?? '', side, from: Math.min(...nums), to: Math.max(...nums), code, quote: p.text })
 }
 

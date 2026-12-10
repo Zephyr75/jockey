@@ -847,8 +847,16 @@ class Jockey {
     }
   }
 
-  /** Text was selected: a toolbar offers to explain it or to comment on it. */
+  /** What the browser had selected, for ⌘C while the toolbar shows: the mark drawn in its place copies nothing. */
+  selectionText = ''
+
+  /** Text was selected: a toolbar offers to explain it or to comment on it.
+   *  The browser's selection gives way to a mark (it would not survive the
+   *  cards drawn into the text); its text is kept for copying. */
   select(a: Anchor) {
+    const s = window.getSelection()
+    this.selectionText = s?.toString() || a.quote
+    s?.removeAllRanges()
     this.composer = null
     this.selection = a
   }
